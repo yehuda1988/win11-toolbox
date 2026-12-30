@@ -569,8 +569,8 @@ function renderApps() {
 }
 function renderAbout() {
   const m = app.model || {}, meta = m.meta || {};
-  $("about").innerHTML = [["Version", meta.version || "2.0"], ["Last scanned", meta.stamp || ""], ["Mode", "Read-only"],
-    ["Report", "The HTML report button opens a full report in the browser"], ["Privacy", "No outbound traffic and no writes to system locations"]]
+  $("about").innerHTML = [["Version", meta.version || "2.2"], ["Last scanned", meta.stamp || ""], ["Mode", "Read-only"],
+    ["Report", "The HTML report button opens a full report in the browser"], ["Privacy", "Outbound checks only: default gateway ping, DNS lookup for www.microsoft.com, TCP 443 to 1.1.1.1, optional tracert. Files written: %LOCALAPPDATA%\\Win11Toolbox (launcher.log, WebView2 profile, Reports)"]]
     .map(r => '<div class="k">' + r[0] + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
 }
 
