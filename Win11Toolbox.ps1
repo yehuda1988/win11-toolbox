@@ -502,6 +502,27 @@ function Collect-Storage {
     return $r
 }
 
+# GPU memory: Win32_VideoController.AdapterRAM is a 32-bit value, so it saturates
+# at 4 GB. The display class registry key holds the real size in qwMemorySize (QWORD).
+function Get-GpuMemoryMap {
+    $map = @{}
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    try {
+        foreach ($key in (Get-ChildItem -Path $base -ErrorAction Stop)) {
+            try {
+                $props = Get-ItemProperty -Path $key.PSPath -ErrorAction Stop
+                if ($null -eq $props) { continue }
+                $qw = $props.'HardwareInformation.qwMemorySize'
+                if ($null -eq $qw) { continue }
+                $name = [string]$props.DriverDesc
+                if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                $map[$name] = [int64]$qw
+            } catch { Log ('gpu key read failed: ' + $_.Exception.Message) }
+        }
+    } catch { Log ('gpu registry read failed: ' + $_.Exception.Message) }
+    return $map
+}
+
 # ============================================================
 #  Collect: hardware
 # ============================================================
@@ -648,12 +669,16 @@ function Collect-Hardware {
 
     $gpus = Try-Collect { Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop } 'Win32_VideoController'
     if ($gpus) {
+        $gpuMem = Get-GpuMemoryMap
         foreach ($g in $gpus) {
+            $ram = $g.AdapterRAM
+            $key = [string]$g.Name
+            if ($gpuMem -and $gpuMem.ContainsKey($key)) { $ram = $gpuMem[$key] }
             $h.Gpus += [pscustomobject]@{
                 Name         = [string]$g.Name
                 DriverVersion = [string]$g.DriverVersion
                 DriverDate   = $g.DriverDate
-                AdapterRam   = $g.AdapterRAM
+                AdapterRam   = $ram
                 Resolution   = ('{0}x{1} @ {2}Hz' -f $g.CurrentHorizontalResolution, $g.CurrentVerticalResolution, $g.CurrentRefreshRate)
                 Status       = [string]$g.Status
             }
@@ -838,14 +863,1465 @@ function ConvertFrom-NetshWlan {
     }
     if (-not $pairs.Count) { return $null }
 
+    # SSID: prefer the connection profile name, which is language independent.
+    # The netsh label "Name"/"שם" is the adapter name ("Wi-Fi"), not the SSID, so it is never used.
     $ssid = ''
-    foreach ($p in $pairs) { if ($p.Key -match '^(SSID|שם הרשת|שם)$') { $ssid = $p.Val; break } }
+    $prof0 = Try-Collect { Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.InterfaceAlias -match 'Wi-?Fi|WLAN|אלחוטי' } | Select-Object -First 1 } 'NetConnectionProfile'
+    if ($prof0 -and $prof0.Name) { $ssid = [string]$prof0.Name }
+    if (-not $ssid) {
+        foreach ($p in $pairs) { if ($p.Key -match '^(SSID|שם הרשת)$') { $ssid = $p.Val; break } }
+    }
 
     $signal = $null
     foreach ($p in $pairs) { if ($p.Val -match '^(\d{1,3})\s*%$') { $signal = [int]$Matches[1]; break } }
 
+    # BSSID: netsh lists "Physical address" (the adapter MAC) before the BSSID line,
+    # so match the label first and only fall back to the last MAC-shaped value.
+    $macPattern = '^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$'
     $bssid = ''
-    foreach ($p in $pairs) { if ($p.Val -match '^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$') { $bssid = $p.Val; break } }
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'BSSID' -and $p.Val -match $macPattern) { $bssid = $p.Val; break }
+    }
+    if (-not $bssid) {
+        $macs = @()
+        foreach ($p in $pairs) {
+            if ($p.Key -match 'BSSID') { continue }
+            if ($p.Val -match $macPattern) { $macs += $p.Val }
+        }
+        if ($macs.Count -ge 2) { $bssid = $macs[$macs.Count - 1] }
+    }
+
+    $band = ''
+    foreach ($p in $pairs) { if ($p.Val -match '^\d+(\.\d+)?\s*(GHz|MHz)$') { $band = $p.Val; break } }
+
+    $radio = ''
+    foreach ($p in $pairs) { if ($p.Val -match '802\.11') { $radio = $p.Val; break } }
+
+    $auth = ''
+    foreach ($p in $pairs) {
+        if ($p.Val -match '^(WPA|WEP|Open|OWE|802\.1X|Enhanced)' -or $p.Val -match 'WPA3|WPA2|WPA\b') { $auth = $p.Val; break }
+    }
+
+    $rates = @()
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'Mbps|rate|קצב' -and $p.Val -match '^(\d+(\.\d+)?)\s*$') { $rates += [double]$Matches[1] }
+        elseif ($p.Val -match '^(\d+(\.\d+)?)\s*Mbps') { $rates += [double]$Matches[1] }
+    }
+    $rxRate = ''
+    $txRate = ''
+    if ($rates.Count -ge 2) { $rxRate = [string]$rates[0]; $txRate = [string]$rates[1] }
+    elseif ($rates.Count -eq 1) { $rxRate = [string]$rates[0] }
+
+    $channel = ''
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'Channel|ערוץ' -and $p.Val -match '^(\d{1,3})$') { $channel = $Matches[1]; break }
+    }
+    if (-not $channel) {
+        foreach ($p in $pairs) {
+            if ($p.Key -match 'SSID|BSSID|MAC|Mbps|%|GHz|MHz|802\.11') { continue }
+            if ($p.Val -match '^(\d{1,3})$' -and [int]$Matches[1] -ge 1 -and [int]$Matches[1] -le 233) { $channel = $Matches[1]; break }
+        }
+    }
+
+    $connected = ($null -ne $signal) -or ($bssid -ne '')
+    if (-not $connected) { return $null }
+    if (-not $ssid) {
+        $prof = Try-Collect { Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.InterfaceAlias -match 'Wi-?Fi|WLAN|אלחוטי' } | Select-Object -First 1 } 'NetConnectionProfile'
+        if ($prof -and $prof.Name) { $ssid = [string]$prof.Name }
+    }
+    if (-not $ssid) { return $null }
+    if ($ssid -match '^(מנותק|Disconnected|לא מחובר)$') { return $null }
+
+    return [pscustomobject]@{
+        Ssid    = $ssid
+        Bssid   = $bssid
+        Band    = $band
+        Channel = $channel
+        Signal  = $signal
+        Radio   = $radio
+        Auth    = $auth
+        RxRate  = $rxRate
+        TxRate  = $txRate
+    }
+}
+
+function Collect-Network {
+    $n = @{}
+    $n.Adapters = @()
+    $n.IpConfigs = @()
+    $n.Wifi     = $null
+    $n.Checks   = @()
+    $n.TotalRx  = 0
+    $n.TotalTx  = 0
+
+    $adapters = Try-Collect { Get-NetAdapter -ErrorAction Stop } 'Get-NetAdapter'
+    if ($adapters) {
+        foreach ($a in $adapters) {
+            $n.Adapters += [pscustomobject]@{
+                Name        = [string]$a.Name
+                Description = [string]$a.InterfaceDescription
+                Status      = [string]$a.Status
+                LinkSpeed   = [string]$a.LinkSpeed
+                Mac         = [string]$a.MacAddress
+                Index       = $a.ifIndex
+                MediaType   = [string]$a.MediaType
+                DriverVer   = [string]$a.DriverVersion
+                DriverDate  = $a.DriverDate
+            }
+        }
+    }
+
+    $ips = Try-Collect { Get-NetIPConfiguration -ErrorAction Stop } 'Get-NetIPConfiguration'
+    if ($ips) {
+        foreach ($i in $ips) {
+            $v4 = @()
+            foreach ($a in @($i.IPv4Address)) { if ($a.IPAddress) { $v4 += [string]$a.IPAddress } }
+            $gw = @()
+            foreach ($g in @($i.IPv4DefaultGateway)) { if ($g.NextHop) { $gw += [string]$g.NextHop } }
+            $dns = @()
+            foreach ($d in @($i.DNSServer)) {
+                foreach ($adr in @($d.ServerAddresses)) { if ($adr) { $dns += [string]$adr } }
+            }
+            $n.IpConfigs += [pscustomobject]@{
+                Alias    = [string]$i.InterfaceAlias
+                Index    = $i.InterfaceIndex
+                IPv4     = ($v4 -join ', ')
+                Gateway  = ($gw -join ', ')
+                Dns      = ($dns -join ', ')
+                IPv6     = (@($i.IPv6Address | ForEach-Object { $_.IPAddress }) -join ', ')
+            }
+        }
+    }
+
+    $stats = Try-Collect { Get-NetAdapterStatistics -ErrorAction Stop } 'Get-NetAdapterStatistics'
+    if ($stats) {
+        foreach ($st in $stats) {
+            $n.TotalRx = $n.TotalRx + [double]$st.ReceivedBytes
+            $n.TotalTx = $n.TotalTx + [double]$st.SentBytes
+        }
+    }
+
+    # Wi-Fi: netsh output is parsed by value shape, not by label - works on localized Windows too
+    $wlan = Try-Collect { & netsh wlan show interfaces } 'netsh wlan'
+    if ($wlan) {
+        $wifi = ConvertFrom-NetshWlan -Lines @($wlan)
+        if ($wifi) {
+            $n.Wifi = $wifi
+            if ($null -ne $wifi.Signal -and $wifi.Signal -lt 40) {
+                Add-Finding 'amber' 'Network' ('Weak Wi-Fi signal: {0}% ({1})' -f $wifi.Signal, $wifi.Ssid)
+            }
+        }
+    }
+
+    # Troubleshooting checks
+    $gateway = ''
+    foreach ($cfg in $n.IpConfigs) {
+        if ($cfg.Gateway -and $cfg.Gateway -ne '') { $gateway = ($cfg.Gateway -split ',')[0].Trim(); break }
+    }
+
+    if ($gateway) {
+        $ok = $false
+        try { $ok = [bool](Test-Connection -ComputerName $gateway -Count 1 -Quiet -ErrorAction Stop) } catch { $ok = $false }
+        $n.Checks += [pscustomobject]@{
+            Name   = 'Default gateway'
+            Target = $gateway
+            Ok     = $ok
+            Detail = 'ping'
+        }
+        if (-not $ok) { Add-Finding 'red' 'Network' ('No response from the router/gateway ({0})' -f $gateway) }
+    } else {
+        $n.Checks += [pscustomobject]@{ Name = 'Default gateway'; Target = '-'; Ok = $false; Detail = 'No gateway configured' }
+    }
+
+    $dnsOk = $false
+    $dnsMs = -1
+    try {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $res = [System.Net.Dns]::GetHostAddresses('www.microsoft.com')
+        $sw.Stop()
+        $dnsMs = [int]$sw.ElapsedMilliseconds
+        if ($res -and $res.Count -gt 0) { $dnsOk = $true }
+    } catch { $dnsOk = $false }
+    $n.Checks += [pscustomobject]@{
+        Name   = 'Name resolution (DNS)'
+        Target = 'www.microsoft.com'
+        Ok     = $dnsOk
+        Detail = ('{0} ms' -f $dnsMs)
+    }
+    if (-not $dnsOk) { Add-Finding 'red' 'Network' 'DNS resolution failed - no browsing even though there is a connection' }
+
+    $tcp = Test-TcpPort -TargetHost '1.1.1.1' -Port 443 -TimeoutMs 2000
+    $n.Checks += [pscustomobject]@{
+        Name   = 'Internet egress'
+        Target = '1.1.1.1:443'
+        Ok     = $tcp.Ok
+        Detail = ('{0} ms' -f $tcp.Ms)
+    }
+    if (-not $tcp.Ok) { Add-Finding 'red' 'Network' 'No internet egress (TCP 443 to 1.1.1.1 failed)' }
+
+    return $n
+}
+
+# ============================================================
+#  Collect: app usage
+# ============================================================
+
+function Collect-Apps {
+    $a = @{}
+    $a.Cpu        = @()
+    $a.Mem        = @()
+    $a.Disk       = @()
+    $a.Net        = @()
+    $a.TotalTcp   = 0
+    $a.Established = 0
+    $a.Listening  = 0
+
+    $logical = 1
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
+    if ($cs -and $cs.NumberOfLogicalProcessors) { $logical = [int]$cs.NumberOfLogicalProcessors }
+
+    $procs = @{}
+    $plist = Try-Collect { Get-Process -ErrorAction Stop } 'Get-Process'
+    if ($plist) {
+        foreach ($p in $plist) { $procs[[int]$p.Id] = $p }
+    }
+
+    $perf = Try-Collect { Get-CimInstance -ClassName Win32_PerfFormattedData_PerfProc_Process -ErrorAction Stop } 'PerfProc'
+    if ($perf) {
+        $rows = @()
+        foreach ($p in $perf) {
+            $name = [string]$p.Name
+            if ($name -eq '_Total' -or $name -eq 'Idle') { continue }
+            $procId = 0
+            try { $procId = [int]$p.IDProcess } catch { $procId = 0 }
+            $cpu = 0
+            try { $cpu = [double]$p.PercentProcessorTime / $logical } catch { $cpu = 0 }
+            $io = 0
+            try { $io = ([double]$p.IOReadBytesPersec + [double]$p.IOWriteBytesPersec) / 1MB } catch { $io = 0 }
+            $mem = 0
+            if ($procs.ContainsKey($procId)) {
+                try { $mem = [double]$procs[$procId].WorkingSet64 / 1MB } catch { $mem = 0 }
+            }
+            $rows += [pscustomobject]@{
+                Name   = $name
+                Pid    = $procId
+                Cpu    = [math]::Round($cpu, 1)
+                MemMB  = [math]::Round($mem, 0)
+                DiskMBs = [math]::Round($io, 2)
+            }
+        }
+        $a.Cpu  = @($rows | Sort-Object -Property Cpu -Descending | Select-Object -First 12)
+        $a.Mem  = @($rows | Sort-Object -Property MemMB -Descending | Select-Object -First 12)
+        $a.Disk = @($rows | Sort-Object -Property DiskMBs -Descending | Select-Object -First 10)
+    }
+
+    $tcp = Try-Collect { Get-NetTCPConnection -ErrorAction Stop } 'Get-NetTCPConnection'
+    if ($tcp) {
+        $all = @($tcp)
+        $a.TotalTcp = $all.Count
+        $a.Established = @($all | Where-Object { $_.State -eq 'Established' }).Count
+        $a.Listening   = @($all | Where-Object { $_.State -eq 'Listen' }).Count
+
+        $netRows = @()
+        $groups = $all | Group-Object -Property OwningProcess
+        foreach ($g in $groups) {
+            $procId = 0
+            try { $procId = [int]$g.Name } catch { $procId = 0 }
+            $pname = 'PID ' + [string]$procId
+            if ($procs.ContainsKey($procId)) { $pname = [string]$procs[$procId].ProcessName }
+            $est = @($g.Group | Where-Object { $_.State -eq 'Established' })
+            $remote = @()
+            foreach ($e in $est) {
+                if ($e.RemoteAddress -and $e.RemoteAddress -ne '0.0.0.0' -and $e.RemoteAddress -ne '::') {
+                    if ($remote -notcontains [string]$e.RemoteAddress) { $remote += [string]$e.RemoteAddress }
+                }
+            }
+            $remoteText = ($remote -join ', ')
+            if ($remoteText.Length -gt 90) { $remoteText = $remoteText.Substring(0, 90) + '...' }
+            $netRows += [pscustomobject]@{
+                Name        = $pname
+                Pid         = $procId
+                Total       = @($g.Group).Count
+                Established = $est.Count
+                RemoteCount = $remote.Count
+                Remote      = $remoteText
+            }
+        }
+        $a.Net = @($netRows | Sort-Object -Property Total -Descending | Select-Object -First 15)
+    }
+
+    return $a
+}
+
+function Collect-All {
+    Clear-CimCache
+    $script:Findings.Clear()
+    $script:Errors.Clear()
+    $script:Data = @{}
+
+    $script:Data.System   = Collect-System
+    $script:Data.Storage  = Collect-Storage
+    $script:Data.Hardware = Collect-Hardware
+    $script:Data.Cooling  = Collect-Cooling
+    $script:Data.Network  = Collect-Network
+    $script:Data.Apps     = Collect-Apps
+    $script:Data.Stamp    = Get-Date
+
+    $script:Collected = @{ System = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
+}
+
+# Staged collection: each stage is collected separately so the UI shows cards as they fill,
+# instead of an empty screen until the end.
+function Start-Collect {
+    Clear-CimCache
+    $script:Findings.Clear()
+    $script:Errors.Clear()
+    $script:Data = @{}
+    $script:Collected = @{}
+    $script:Data.Stamp = Get-Date
+}
+
+function Collect-Stage {
+    param([string]$Name)
+
+    if (-not $script:Data.ContainsKey('Stamp') -or $null -eq $script:Data.Stamp) {
+        $script:Findings.Clear()
+        $script:Errors.Clear()
+        $script:Data = @{}
+        $script:Collected = @{}
+    }
+    $t0 = Get-Date
+    switch ([string]$Name) {
+        'system'   { $script:Data.System   = Collect-System;   $script:Collected.System   = $true }
+        'storage'  { $script:Data.Storage  = Collect-Storage;  $script:Collected.Storage  = $true }
+        'hardware' { $script:Data.Hardware = Collect-Hardware; $script:Collected.Hardware = $true }
+        'cooling'  { $script:Data.Cooling  = Collect-Cooling;  $script:Collected.Cooling  = $true }
+        'network'  { $script:Data.Network  = Collect-Network;  $script:Collected.Network  = $true }
+        'apps'     { $script:Data.Apps     = Collect-Apps;     $script:Collected.Apps     = $true }
+        default    { }
+    }
+    $script:Data.Stamp = Get-Date
+    $ms = [int]((Get-Date) - $t0).TotalMilliseconds
+    Write-Log ('stage ' + $Name + ' took ' + $ms + ' ms')
+    return $ms
+}
+
+# ============================================================
+#  JSON model for the UI
+# ============================================================
+
+function Get-AreaStatus {
+    $areas = @('System', 'Storage', 'Hardware', 'Devices', 'Cooling', 'Network', 'Security', 'Updates', 'Boot', 'Services')
+    $out = @()
+    foreach ($a in $areas) {
+        $lvl = 'green'
+        $label = 'OK'
+        foreach ($f in @($script:Findings)) {
+            if ($f.Area -ne $a) { continue }
+            if ($f.Level -eq 'red') { $lvl = 'red' }
+            elseif ($f.Level -eq 'amber' -and $lvl -ne 'red') { $lvl = 'amber' }
+        }
+        if ($lvl -eq 'red') { $label = 'Urgent' }
+        elseif ($lvl -eq 'amber') { $label = 'Check' }
+        $out += [ordered]@{ name = $a; level = $lvl; label = $label }
+    }
+    return $out
+}
+
+function Get-MachineModel {
+    $d = $script:Data
+    $sys = $d.System
+    $hw = $d.Hardware
+    $sto = $d.Storage
+    if (-not $sys) { return '' }
+    $model = (([string]$sys.Manufacturer + ' ' + [string]$sys.Model).Trim())
+    if ([string]$sys.Model -and ([string]$sys.Model).StartsWith([string]$sys.Manufacturer)) { $model = [string]$sys.Model }
+    return $model
+}
+
+function Build-ModelJson {
+    param([switch]$Ready)
+    $d = $script:Data
+    $sys = $d.System
+    $sto = $d.Storage
+    $hw = $d.Hardware
+    $coo = $d.Cooling
+    $net = $d.Network
+    $app = $d.Apps
+    $mnt = $d.Maintenance
+
+    $model = [ordered]@{}
+    $meta = [ordered]@{}
+    if ($sys) {
+        $meta.machine = [string]$sys.ComputerName
+        $meta.user = ([string]$sys.UserDomain + '\' + [string]$sys.UserName)
+        $meta.os = ([string]$sys.OsCaption + ' ' + [string]$sys.DisplayVersion).Trim()
+        $meta.model = Get-MachineModel
+        $meta.ram = (Fmt-Bytes $sys.TotalRam)
+        $meta.uptime = (Fmt-UptimeShort $sys.UpTime)
+        $meta.isAdmin = [bool]$sys.IsAdmin
+    }
+    $meta.stamp = (Get-Date).ToString('dd/MM/yyyy HH:mm')
+    $meta.version = $script:Version
+    if ($sto) {
+        $worst = 'OK'
+        foreach ($dk in $sto.Disks) {
+            $h = Get-HealthName $dk.Health
+            if ($h -ne 'OK' -and $h -ne 'Unknown') { $worst = $h }
+            if ($null -ne $dk.Wear -and $dk.Wear -ge 60) { $worst = ('Wear ' + [string]$dk.Wear + '%') }
+        }
+        $meta.storage = $worst
+    }
+    $model.meta = $meta
+    $model.ready = [bool]$Ready
+    $model.errors = @($script:Errors)
+    $model.isAdmin = $false
+    if ($sys) { $model.isAdmin = [bool]$sys.IsAdmin }
+    $model.stages = @($script:Collected.Keys)
+    $model.areas = @(Get-AreaStatus)
+
+    $findings = @()
+    foreach ($f in @(Get-SortedFindings)) {
+        $findings += [ordered]@{ level = $f.Level; area = $f.Area; text = $f.Text; plain = $f.Plain; fix = $f.Fix }
+    }
+    $model.findings = $findings
+
+    if ($sys) { $model.system = [ordered]@{ user = ([string]$sys.UserDomain + '\' + [string]$sys.UserName) } }
+
+    if ($sto) {
+        $vols = @()
+        foreach ($v in $sto.Volumes) {
+            $vols += [ordered]@{ letter = $v.Letter; hasLetter = [bool]$v.HasLetter; label = $v.Label; fs = $v.Fs; size = $v.Size; free = $v.Free; usedPct = $v.UsedPct }
+        }
+        $disks = @()
+        foreach ($dk in $sto.Disks) {
+            $disks += [ordered]@{ name = $dk.Name; media = $dk.Media; bus = $dk.Bus; size = $dk.Size; health = (Get-HealthName $dk.Health); wear = $dk.Wear; temp = $dk.Temp; hours = $dk.Hours }
+        }
+        $model.storage = [ordered]@{ volumes = $vols; disks = $disks; note = $sto.Note }
+    }
+
+    if ($hw) {
+        $ram = @()
+        foreach ($r in $hw.RamModules) {
+            $ram += [ordered]@{ slot = $r.Slot; size = $r.SizeGB; type = $r.Type; mhz = $r.SpeedMHz; vendor = $r.Manufacturer; part = $r.PartNumber }
+        }
+        $gpus = @()
+        foreach ($g in $hw.Gpus) {
+            $gpus += [ordered]@{ name = $g.Name; driver = $g.DriverVersion; driverDate = (Fmt-DateOnly $g.DriverDate); ram = $g.AdapterRam; res = $g.Resolution }
+        }
+        $nics = @()
+        foreach ($nc in $hw.Nics) {
+            $nics += [ordered]@{ name = $nc.Name; mac = $nc.Mac; up = $nc.NetEnabled; type = $nc.Type }
+        }
+        $probs = @()
+        foreach ($pd in $hw.ProblemDevices) {
+            $probs += [ordered]@{ name = $pd.Name; class = $pd.Class; meaning = $pd.Meaning; code = $pd.Code }
+        }
+        $battery = $null
+        if ($hw.Battery) {
+            $battery = [ordered]@{ charge = $hw.Battery.ChargePct; wear = $hw.Battery.WearPct; cycles = $hw.Battery.Cycles; design = $hw.Battery.DesignMWh; full = $hw.Battery.FullMWh }
+        }
+        $hwo = [ordered]@{ ram = $ram; gpus = $gpus; nics = $nics; problems = $probs; battery = $battery }
+        if ($hw.Cpu) {
+            $hwo.cpu = $hw.Cpu.Name
+            $hwo.cores = ([string]$hw.Cpu.Cores + ' cores / ' + [string]$hw.Cpu.Threads + ' threads')
+            $hwo.mhz = $hw.Cpu.MaxClockMHz
+        }
+        if ($hw.Board) { $hwo.board = ($hw.Board.Manufacturer + ' ' + $hw.Board.Product) }
+        if ($hw.Bios) {
+            $hwo.bios = ($hw.Bios.Manufacturer + ' ' + $hw.Bios.Version)
+            $hwo.biosDate = (Fmt-DateOnly $hw.Bios.ReleaseDate)
+        }
+        if ($hw.RamSlotsTotal) { $hwo.ramSlots = ([string]$hw.RamSlotsUsed + ' used of ' + [string]$hw.RamSlotsTotal) }
+        $model.hardware = $hwo
+    }
+
+    if ($coo) {
+        $sensors = @()
+        foreach ($s in $coo.Sensors) {
+            $unit = ''
+            if ($s.Type -eq 'Temperature') { $unit = '°C' }
+            elseif ($s.Type -eq 'Fan') { $unit = ' RPM' }
+            elseif ($s.Type -eq 'Power') { $unit = ' W' }
+            elseif ($s.Type -eq 'Load') { $unit = '%' }
+            $sensors += [ordered]@{ type = $s.Type; name = $s.Name; value = $s.Value; unit = $unit }
+        }
+        $model.cooling = [ordered]@{ available = [bool]$coo.Available; source = $coo.Source; sensors = $sensors; note = $coo.Note }
+    }
+
+    if ($net) {
+        $adapters = @()
+        foreach ($a in $net.Adapters) {
+            $adapters += [ordered]@{ name = $a.Name; desc = $a.Description; status = $a.Status; speed = $a.LinkSpeed; mac = $a.Mac }
+        }
+        $ips = @()
+        foreach ($i in $net.IpConfigs) {
+            $ips += [ordered]@{ alias = $i.Alias; ip = $i.IPv4; gw = $i.Gateway; dns = $i.Dns }
+        }
+        $checks = @()
+        foreach ($c in $net.Checks) {
+            $ms = $null
+            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            $checks += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
+        }
+        $wifi = $null
+        if ($net.Wifi) {
+            $wifi = [ordered]@{ ssid = $net.Wifi.Ssid; bssid = $net.Wifi.Bssid; band = $net.Wifi.Band; channel = $net.Wifi.Channel; signal = $net.Wifi.Signal; rx = $net.Wifi.RxRate; tx = $net.Wifi.TxRate; auth = $net.Wifi.Auth; radio = $net.Wifi.Radio }
+        }
+        $model.network = [ordered]@{
+            adapters = $adapters
+            ips      = $ips
+            checks   = $checks
+            wifi     = $wifi
+            traffic  = [ordered]@{ rx = $net.TotalRx; tx = $net.TotalTx }
+        }
+    }
+
+    if ($app) {
+        $procs = @()
+        foreach ($p in $app.Cpu) {
+            $procs += [ordered]@{ name = $p.Name; pid = $p.Pid; cpu = $p.Cpu; mem = $p.MemMB; disk = $p.DiskMBs }
+        }
+        $conns = @()
+        foreach ($c in $app.Net) {
+            $conns += [ordered]@{ name = $c.Name; pid = $c.Pid; total = $c.Total; est = $c.Established; remote = $c.Remote }
+        }
+        $model.apps = [ordered]@{ procs = $procs; conns = $conns; totals = [ordered]@{ tcp = $app.TotalTcp; est = $app.Established; listen = $app.Listening } }
+    }
+
+    return ($model | ConvertTo-Json -Depth 8 -Compress)
+}
+
+function Build-LiveJson {
+    $snap = Get-LiveSnapshot
+    $sys = $script:Data.System
+    $live = [ordered]@{}
+    if ($null -ne $snap.CpuPct) { $live.cpu = [int]$snap.CpuPct }
+    if ($null -ne $snap.RamPct) { $live.ram = [int]$snap.RamPct }
+    if ($sys) {
+        $live.ramUsed = [double]$sys.TotalRam - [double]$sys.FreeRam
+        $live.ramTotal = [double]$sys.TotalRam
+    }
+    if ($null -ne $snap.DiskPct) { $live.disk = [int]$snap.DiskPct }
+    if ($null -ne $snap.DiskRead) { $live.diskR = $snap.DiskRead; $live.diskW = $snap.DiskWrite }
+    if ($null -ne $snap.NetRx) { $live.netRx = $snap.NetRx; $live.netTx = $snap.NetTx }
+    $live.time = (Get-Date).ToString('HH:mm:ss')
+
+    $net = $script:Data.Network
+    if ($net) {
+        $path = @()
+        foreach ($c in $net.Checks) {
+            $ms = $null
+            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            $path += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
+        }
+        $live.path = $path
+    }
+    return ($live | ConvertTo-Json -Depth 5 -Compress)
+}
+
+# Parses tracert output by shape: hop number, times in ms, IPv4/IPv6 address or hostname.
+function ConvertFrom-Tracert {
+    param([string[]]$Lines)
+
+    $hops = @()
+    foreach ($line in @($Lines)) {
+        $t = [string]$line
+        if ($t -match '^\s*(\d{1,2})\s+(.*)$') {
+            $ttl = [int]$Matches[1]
+            $rest = $Matches[2]
+            $ms = $null
+<#
+    Win11Toolbox 2.0  -  read-only inspection tool for Windows 11
+
+    What it does: reads system information and shows it in a tabbed UI with live values,
+                and can also produce an HTML report.
+    What it does not do: it changes no settings, deletes nothing, installs nothing, downloads nothing and sends nothing anywhere.
+
+    Running:
+        Start.bat                                  graphical UI
+        powershell -File Win11Toolbox.ps1 -Cli     full collection + HTML report (no UI)
+
+    Note: WMI/CIM reads are wrapped in try/catch. If something is unavailable (for example admin rights,
+          or hardware that exposes no sensor), the tool carries on and marks it "Unavailable" instead of failing.
+#>
+
+[CmdletBinding()]
+param(
+    [switch]$Cli,
+    [string]$OutDir,
+    [switch]$NoOpen
+)
+
+$ErrorActionPreference = 'Continue'
+$ProgressPreference    = 'SilentlyContinue'
+
+$script:AppTitle     = 'Windows 11 Toolbox'
+$script:Version      = '2.0'
+$script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
+$script:Data         = @{}
+$script:Findings     = New-Object System.Collections.ArrayList
+$script:Errors       = New-Object System.Collections.ArrayList
+$script:Collected    = @{}
+$script:LogPath      = $null
+$script:UI           = @{}
+
+# When run from the EXE, the report path comes from an environment variable
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_OUTDIR)) { $OutDir = $env:WIN11TOOLBOX_OUTDIR }
+}
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    if ([string]::IsNullOrWhiteSpace($PSScriptRoot)) { $OutDir = (Get-Location).Path } else { $OutDir = $PSScriptRoot }
+    $OutDir = Join-Path -Path $OutDir -ChildPath 'Reports'
+}
+$script:OutDir = $OutDir
+
+# ============================================================
+#  Helpers
+# ============================================================
+
+function Write-Log {
+    param([string]$Message)
+    try {
+        if (-not $script:LogPath) {
+            if (-not (Test-Path -LiteralPath $script:OutDir)) {
+                New-Item -ItemType Directory -Path $script:OutDir -Force | Out-Null
+            }
+            $script:LogPath = Join-Path -Path $script:OutDir -ChildPath 'toolbox.log'
+        }
+        $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
+        Add-Content -LiteralPath $script:LogPath -Value $line -Encoding UTF8
+    } catch { }
+}
+
+function Try-Collect {
+    param(
+        [scriptblock]$Action,
+        [string]$Label = 'collect'
+    )
+    try {
+        return (& $Action)
+    } catch {
+        $msg = $_.Exception.Message
+        $null = $script:Errors.Add(('{0}: {1}' -f $Label, $msg))
+        Write-Log ('{0} failed: {1}' -f $Label, $msg)
+        return $null
+    }
+}
+
+function Esc {
+    param($Text)
+    if ($null -eq $Text) { return '' }
+    $s = [string]$Text
+    if ($s.Length -eq 0) { return '' }
+    return [System.Net.WebUtility]::HtmlEncode($s)
+}
+
+function Fmt-Bytes {
+    param($Bytes, [int]$Decimals = 1)
+    if ($null -eq $Bytes) { return '-' }
+    try { $b = [double]$Bytes } catch { return '-' }
+    if ($b -le 0) { return '0 B' }
+    $units = @('B', 'KB', 'MB', 'GB', 'TB', 'PB')
+    $i = 0
+    $v = $b
+    while ($v -ge 1024 -and $i -lt ($units.Count - 1)) { $v = $v / 1024; $i++ }
+    $fmt = '{0:N' + $Decimals + '} {1}'
+    return ([string][char]0x200E + ($fmt -f $v, $units[$i]))
+}
+
+function Fmt-Num {
+    param($Value, [int]$Decimals = 1, [string]$Suffix = '')
+    if ($null -eq $Value) { return '-' }
+    try {
+        $fmt = '{0:N' + $Decimals + '}'
+        $s = $fmt -f [double]$Value
+    } catch { return '-' }
+    if ($Suffix) { return ($s + ' ' + $Suffix) }
+    return $s
+}
+
+# LRM (U+200E) before a numeric value with an English unit, kept for RTL contexts
+function Ltr {
+    param($Text)
+    if ($null -eq $Text) { return '' }
+    return ([string][char]0x200E + [string]$Text)
+}
+
+function Get-HealthName {
+    param($Value)
+    $v = [string]$Value
+    if ([string]::IsNullOrWhiteSpace($v)) { return 'Unknown' }
+    switch ($v) {
+        'Healthy'   { return 'OK' }
+        'Warning'   { return 'Warning' }
+        'Unhealthy' { return 'Faulty' }
+        'Unknown'   { return 'Unknown' }
+        default     { return $v }
+    }
+}
+
+function Fmt-SensorValue {
+    param($Value, [string]$Unit)
+    $dec = 1
+    if ($Unit -eq 'RPM') { $dec = 0 }
+    $s = Fmt-Num $Value $dec
+    if ($Unit -eq '%' -or $Unit -eq '°C') { return (Ltr ($s + $Unit)) }
+    if ([string]::IsNullOrWhiteSpace($Unit)) { return (Ltr $s) }
+    return (Ltr ($s + ' ' + $Unit))
+}
+
+function Fmt-UptimeShort {
+    param($Span)
+    if ($null -eq $Span) { return '-' }
+    try {
+        $t = [TimeSpan]$Span
+        if ($t.TotalDays -ge 1) { return ('{0} days {1} hours' -f $t.Days, $t.Hours) }
+        return ('{0} hours {1} minutes' -f $t.Hours, $t.Minutes)
+    } catch { return '-' }
+}
+
+function Fmt-Date {
+    param($Value)
+    if ($null -eq $Value) { return '-' }
+    try { return ([datetime]$Value).ToString('dd/MM/yyyy HH:mm') } catch { return '-' }
+}
+
+function Fmt-DateOnly {
+    param($Value)
+    if ($null -eq $Value) { return '-' }
+    $txt = [string]$Value
+    # WMI/CIM format: yyyyMMddHHmmss.ffffff+zzz
+    if ($txt -match '^(\d{4})(\d{2})(\d{2})') { return ($Matches[3] + '/' + $Matches[2] + '/' + $Matches[1]) }
+    try { return ([datetime]$Value).ToString('dd/MM/yyyy') } catch { return '-' }
+}
+
+function Fmt-Uptime {
+    param($Span)
+    if ($null -eq $Span) { return '-' }
+    try {
+        $t = [TimeSpan]$Span
+        return ('{0} days, {1} hours, {2} minutes' -f $t.Days, $t.Hours, $t.Minutes)
+    } catch { return '-' }
+}
+
+function Test-Admin {
+    try {
+        $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+        $pr = New-Object System.Security.Principal.WindowsPrincipal($id)
+        return $pr.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch { return $false }
+}
+
+function Test-TcpPort {
+    param([string]$TargetHost, [int]$Port = 443, [int]$TimeoutMs = 1500)
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $iar = $client.BeginConnect($TargetHost, $Port, $null, $null)
+        $ok = $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)
+        if (-not $ok) { return [pscustomobject]@{ Ok = $false; Ms = $TimeoutMs } }
+        $client.EndConnect($iar)
+        $sw.Stop()
+        return [pscustomobject]@{ Ok = $true; Ms = [int]$sw.ElapsedMilliseconds }
+    } catch {
+        return [pscustomobject]@{ Ok = $false; Ms = -1 }
+    } finally {
+        try { $client.Close() } catch { }
+    }
+}
+
+function Add-Finding {
+    param(
+        [ValidateSet('red', 'amber', 'green', 'info')][string]$Level,
+        [string]$Area,
+        [string]$Text,
+        [string]$Detail = ''
+    )
+    $null = $script:Findings.Add([pscustomobject]@{
+        Level  = $Level
+        Area   = $Area
+        Text   = $Text
+        Detail = $Detail
+    })
+}
+
+function Get-FindingWeight {
+    param([string]$Level)
+    switch ($Level) {
+        'red'   { return 0 }
+        'amber' { return 1 }
+        'info'  { return 2 }
+        'green' { return 3 }
+        default { return 4 }
+    }
+}
+
+function Get-SortedFindings {
+    return @($script:Findings | Sort-Object -Property @{ Expression = { Get-FindingWeight $_.Level } })
+}
+
+# ============================================================
+#  Future extension: actions (unused in this version)
+#  The tool is read-only. Any action added later (ending a process,
+#  cleaning files, disabling a startup item) must go through this function:
+#  it asks the user for explicit confirmation and returns $true only if they agreed.
+# ============================================================
+
+function Invoke-ConfirmedAction {
+    param(
+        [string]$Title,
+        [string]$Message,
+        [scriptblock]$Action
+    )
+    if (-not $Action) { return $false }
+    Add-Type -AssemblyName System.Windows.Forms
+    $answer = [System.Windows.Forms.MessageBox]::Show(
+        ($Message + "`r`n`r`nThis action will change something on the computer. Continue?"),
+        $Title,
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Warning,
+        [System.Windows.Forms.MessageBoxDefaultButton]::Button2)
+    if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) {
+        Write-Log ('action cancelled: ' + $Title)
+        return $false
+    }
+    try {
+        & $Action
+        Write-Log ('action done: ' + $Title)
+        return $true
+    } catch {
+        Write-Log ('action failed: ' + $Title + ' - ' + $_.Exception.Message)
+        return $false
+    }
+}
+
+# ============================================================
+#  Collect: system
+# ============================================================
+
+# Short-lived cache for one scan: avoids duplicate WMI queries on the same objects
+# (Win32_ComputerSystem is read in three places, Win32_OperatingSystem in two).
+$script:CimCache = @{}
+
+function Clear-CimCache {
+    $script:CimCache = @{}
+}
+
+function Get-CimCached {
+    param(
+        [string]$ClassName,
+        [string]$Filter = ''
+    )
+    $key = $ClassName + '|' + $Filter
+    if ($script:CimCache.ContainsKey($key)) { return $script:CimCache[$key] }
+    $val = $null
+    if ($Filter) {
+        $val = Try-Collect { Get-CimInstance -ClassName $ClassName -Filter $Filter -ErrorAction Stop } $ClassName
+    } else {
+        $val = Try-Collect { Get-CimInstance -ClassName $ClassName -ErrorAction Stop } $ClassName
+    }
+    $script:CimCache[$key] = $val
+    return $val
+}
+
+function Collect-System {
+    $s = @{}
+    $os = Get-CimCached -ClassName 'Win32_OperatingSystem'
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
+
+    $s.ComputerName = $env:COMPUTERNAME
+    $s.UserName     = $env:USERNAME
+    $s.UserDomain   = $env:USERDOMAIN
+    $s.IsAdmin      = Test-Admin
+    $s.PsVersion    = $PSVersionTable.PSVersion.ToString()
+
+    if ($os) {
+        $s.OsCaption    = $os.Caption
+        $s.OsVersion    = $os.Version
+        $s.OsBuild      = [string]$os.BuildNumber
+        $s.InstallDate  = $os.InstallDate
+        $s.LastBoot     = $os.LastBootUpTime
+        $s.TotalRam     = [double]$os.TotalVisibleMemorySize * 1KB
+        $s.FreeRam      = [double]$os.FreePhysicalMemory * 1KB
+        $s.OsArch       = $os.OSArchitecture
+        if ($os.LastBootUpTime) { $s.UpTime = (Get-Date) - [datetime]$os.LastBootUpTime }
+    }
+
+    if ($cs) {
+        $s.Manufacturer        = $cs.Manufacturer
+        $s.Model               = $cs.Model
+        $s.Domain              = $cs.Domain
+        $s.LogicalProcessors   = $cs.NumberOfLogicalProcessors
+        $s.PhysicalProcessors  = $cs.NumberOfProcessors
+        $s.PcSystemType        = $cs.PCSystemType
+        $s.TotalPhysicalMemory = $cs.TotalPhysicalMemory
+    }
+
+    $s.DisplayVersion = Try-Collect { (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name DisplayVersion -ErrorAction Stop).DisplayVersion } 'DisplayVersion'
+    $s.ProductName    = Try-Collect { (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name ProductName -ErrorAction Stop).ProductName } 'ProductName'
+    $s.TimeZone       = Try-Collect { (Get-TimeZone).DisplayName } 'TimeZone'
+
+    if ($s.TotalRam -and $s.TotalRam -gt 0) {
+        $s.RamUsedPct = [math]::Round(100 - (($s.FreeRam / $s.TotalRam) * 100), 1)
+    } else {
+        $s.RamUsedPct = $null
+    }
+
+    if ($s.RamUsedPct -ne $null) {
+        if ($s.RamUsedPct -ge 90) {
+            Add-Finding 'red' 'System' ('RAM is nearly full: {0}% used' -f $s.RamUsedPct)
+        } elseif ($s.RamUsedPct -ge 80) {
+            Add-Finding 'amber' 'System' ('RAM usage is high: {0}%' -f $s.RamUsedPct)
+        }
+    }
+
+    if ($s.UpTime -and $s.UpTime.TotalDays -ge 30) {
+        Add-Finding 'info' 'System' ('The machine has been up {0} days, a restart is worthwhile' -f $s.UpTime.Days)
+    }
+
+    if (-not $s.IsAdmin) {
+        Add-Finding 'info' 'Privileges' 'The tool is running without administrator rights: some hardware, SMART and fan data will be unavailable'
+    }
+
+    return $s
+}
+
+# ============================================================
+#  Collect: storage
+# ============================================================
+
+function Collect-Storage {
+    $r = @{}
+    $r.Volumes = @()
+    $r.Disks   = @()
+    $r.Smart   = @()
+
+    $vols = Try-Collect { Get-Volume -ErrorAction Stop } 'Get-Volume'
+    if ($vols) {
+        $wanted = @('Fixed', 'Removable')
+        foreach ($v in ($vols | Where-Object { $wanted -contains [string]$_.DriveType } | Sort-Object DriveLetter)) {
+            $size = 0
+            $free = 0
+            if ($v.Size) { $size = [double]$v.Size }
+            if ($v.SizeRemaining) { $free = [double]$v.SizeRemaining }
+            $usedPct = 0
+            if ($size -gt 0) { $usedPct = [math]::Round((($size - $free) / $size) * 100, 1) }
+            $letter = '-'
+            $hasLetter = $false
+            if ($v.DriveLetter) { $letter = ([string]$v.DriveLetter) + ':'; $hasLetter = $true }
+            $r.Volumes += [pscustomobject]@{
+                Letter   = $letter
+                HasLetter = $hasLetter
+                Label    = [string]$v.FileSystemLabel
+                Fs       = [string]$v.FileSystem
+                Type     = [string]$v.DriveType
+                Size     = $size
+                Free     = $free
+                UsedPct  = $usedPct
+                Health   = [string]$v.HealthStatus
+            }
+        }
+    } else {
+        $lds = Try-Collect { Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop } 'Win32_LogicalDisk'
+        if ($lds) {
+            foreach ($v in $lds) {
+                $size = [double]$v.Size
+                $free = [double]$v.FreeSpace
+                $usedPct = 0
+                if ($size -gt 0) { $usedPct = [math]::Round((($size - $free) / $size) * 100, 1) }
+                $r.Volumes += [pscustomobject]@{
+                    Letter  = [string]$v.DeviceID
+                    HasLetter = $true
+                    Label   = [string]$v.VolumeName
+                    Fs      = [string]$v.FileSystem
+                    Type    = 'Fixed'
+                    Size    = $size
+                    Free    = $free
+                    UsedPct = $usedPct
+                    Health  = 'Unknown'
+                }
+            }
+        }
+    }
+
+    $pd = Try-Collect { Get-PhysicalDisk -ErrorAction Stop } 'Get-PhysicalDisk'
+    if ($pd) {
+        foreach ($d in $pd) {
+            $rel = $null
+            try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop } catch { }
+            $item = [pscustomobject]@{
+                Name     = [string]$d.FriendlyName
+                Media    = [string]$d.MediaType
+                Bus      = [string]$d.BusType
+                Size     = [double]$d.Size
+                Health   = [string]$d.HealthStatus
+                OpStatus = (@($d.OperationalStatus) -join ', ')
+                Wear     = $null
+                Temp     = $null
+                Hours    = $null
+                ReadErr  = $null
+                WriteErr = $null
+            }
+            if ($rel) {
+                if ($null -ne $rel.Wear) { $item.Wear = [int]$rel.Wear }
+                if ($null -ne $rel.Temperature) { $item.Temp = [int]$rel.Temperature }
+                if ($null -ne $rel.PowerOnHours) { $item.Hours = [int64]$rel.PowerOnHours }
+                if ($null -ne $rel.ReadErrorsTotal) { $item.ReadErr = [int64]$rel.ReadErrorsTotal }
+                if ($null -ne $rel.WriteErrorsTotal) { $item.WriteErr = [int64]$rel.WriteErrorsTotal }
+            }
+            $r.Disks += $item
+        }
+    }
+
+    $smart = Try-Collect { Get-CimInstance -Namespace 'root/wmi' -ClassName MSStorageDriver_FailurePredictStatus -ErrorAction Stop } 'SMART'
+    if ($smart) {
+        foreach ($sm in $smart) {
+            $r.Smart += [pscustomobject]@{
+                Instance      = [string]$sm.InstanceName
+                PredictFailure = [bool]$sm.PredictFailure
+                Reason        = [string]$sm.Reason
+            }
+        }
+    }
+
+    # Findings
+    foreach ($v in $r.Volumes) {
+        if ($v.Size -le 0) { continue }
+        # System partitions without a drive letter (EFI/recovery) are noise, not findings
+        if (-not $v.HasLetter) { continue }
+        if ($v.UsedPct -ge 92) {
+            Add-Finding 'red' 'Storage' ('Drive {0} is nearly full: {1}% used, {2} free' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
+        } elseif ($v.UsedPct -ge 85) {
+            Add-Finding 'amber' 'Storage' ('Drive {0} is filling up: {1}% used, {2} free' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
+        }
+        if ($v.Health -and $v.Health -ne 'Healthy' -and $v.Health -ne 'Unknown') {
+            Add-Finding 'red' 'Storage' ('Drive {0} reports state {1}' -f $v.Letter, $v.Health)
+        }
+    }
+
+    foreach ($d in $r.Disks) {
+        if ($d.Health -and $d.Health -ne 'Healthy' -and $d.Health -ne 'Unknown') {
+            Add-Finding 'red' 'Storage' ('Disk {0} reports state {1} ({2})' -f $d.Name, $d.Health, $d.OpStatus)
+        }
+        if ($null -ne $d.Wear) {
+            if ($d.Wear -ge 80) {
+                Add-Finding 'red' 'Storage' ('Disk {0}: {1}% wear - time to replace' -f $d.Name, $d.Wear)
+            } elseif ($d.Wear -ge 60) {
+                Add-Finding 'amber' 'Storage' ('Disk {0}: {1}% wear - plan a replacement' -f $d.Name, $d.Wear)
+            }
+        }
+        if ($null -ne $d.Temp -and $d.Temp -ge 70) {
+            Add-Finding 'amber' 'Storage' ('Disk {0} is hot: {1}°C' -f $d.Name, $d.Temp)
+        }
+        if ($null -ne $d.ReadErr -and $d.ReadErr -gt 0) {
+            Add-Finding 'amber' 'Storage' ('Disk {0}: {1} read errors' -f $d.Name, $d.ReadErr)
+        }
+    }
+
+    foreach ($sm in $r.Smart) {
+        if ($sm.PredictFailure) {
+            Add-Finding 'red' 'Storage' ('SMART reports a predicted disk failure ({0})' -f $sm.Instance)
+        }
+    }
+
+    if ($r.Disks.Count -gt 0 -and $null -eq $r.Disks[0].Wear) {
+        $r.Note = 'Wear and temperature data are available only when running as admin, and only on disks that expose it.'
+    } else {
+        $r.Note = ''
+    }
+
+    return $r
+}
+
+# GPU memory: Win32_VideoController.AdapterRAM is a 32-bit value, so it saturates
+# at 4 GB. The display class registry key holds the real size in qwMemorySize (QWORD).
+function Get-GpuMemoryMap {
+    $map = @{}
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    try {
+        foreach ($key in (Get-ChildItem -Path $base -ErrorAction Stop)) {
+            try {
+                $props = Get-ItemProperty -Path $key.PSPath -ErrorAction Stop
+                if ($null -eq $props) { continue }
+                $qw = $props.'HardwareInformation.qwMemorySize'
+                if ($null -eq $qw) { continue }
+                $name = [string]$props.DriverDesc
+                if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                $map[$name] = [int64]$qw
+            } catch { Log ('gpu key read failed: ' + $_.Exception.Message) }
+        }
+    } catch { Log ('gpu registry read failed: ' + $_.Exception.Message) }
+    return $map
+}
+
+# ============================================================
+#  Collect: hardware
+# ============================================================
+
+function Get-MemoryTypeName {
+    param($Code)
+    if ($null -eq $Code) { return '-' }
+    $map = @{
+        20 = 'DDR'
+        21 = 'DDR2'
+        22 = 'DDR2 FB-DIMM'
+        24 = 'DDR3'
+        26 = 'DDR4'
+        27 = 'LPDDR'
+        28 = 'LPDDR2'
+        29 = 'LPDDR3'
+        30 = 'LPDDR4'
+        34 = 'DDR5'
+        35 = 'LPDDR5'
+        0  = 'Unknown'
+    }
+    $k = [int]$Code
+    if ($map.ContainsKey($k)) { return $map[$k] }
+    return ('Type {0}' -f $k)
+}
+
+function Get-FormFactorName {
+    param($Code)
+    if ($null -eq $Code) { return '-' }
+    $map = @{
+        8  = 'DIMM'
+        12 = 'SODIMM'
+        13 = 'SRIMM'
+        11 = 'RIMM'
+        0  = 'Unknown'
+    }
+    $k = [int]$Code
+    if ($map.ContainsKey($k)) { return $map[$k] }
+    return ('Shape {0}' -f $k)
+}
+
+function Get-PnpErrorName {
+    param($Code)
+    $map = @{
+        1  = 'Device is misconfigured'
+        3  = 'Corrupt driver'
+        10 = 'Device fails to start'
+        12 = 'No free resources'
+        14 = 'Needs a restart'
+        18 = 'The driver needs to be reinstalled'
+        19 = 'Corrupt registry entry'
+        21 = 'System pending removal'
+        22 = 'Device disabled'
+        24 = 'Device missing or faulty'
+        28 = 'Driver not installed'
+        31 = 'Driver load failed'
+        32 = 'Driver service is disabled'
+        37 = 'Driver did not initialise'
+        39 = 'Driver is corrupt or missing'
+        43 = 'Device reported a fault'
+        45 = 'Device is currently disconnected'
+    }
+    $k = 0
+    try { $k = [int]$Code } catch { return [string]$Code }
+    if ($map.ContainsKey($k)) { return ('{0} ({1})' -f $map[$k], $k) }
+    return ('Error code {0}' -f $k)
+}
+
+function Collect-Hardware {
+    $h = @{}
+    $h.RamModules      = @()
+    $h.Gpus            = @()
+    $h.Nics            = @()
+    $h.ProblemDevices  = @()
+    $h.RamSlotsTotal   = $null
+    $h.RamSlotsUsed    = $null
+    $h.Battery         = $null
+
+    $cpu = Try-Collect { Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop } 'Win32_Processor'
+    if ($cpu) {
+        $c = @($cpu)[0]
+        $h.Cpu = [pscustomobject]@{
+            Name          = ([string]$c.Name).Trim()
+            Cores         = $c.NumberOfCores
+            Threads       = $c.NumberOfLogicalProcessors
+            MaxClockMHz   = $c.MaxClockSpeed
+            Socket        = [string]$c.SocketDesignation
+            Manufacturer  = [string]$c.Manufacturer
+            Virtualization = [string]$c.VirtualizationFirmwareEnabled
+        }
+    }
+
+    $board = Try-Collect { Get-CimInstance -ClassName Win32_BaseBoard -ErrorAction Stop } 'Win32_BaseBoard'
+    if ($board) {
+        $h.Board = [pscustomobject]@{
+            Manufacturer = [string]$board.Manufacturer
+            Product      = [string]$board.Product
+            Version      = [string]$board.Version
+            Serial       = [string]$board.SerialNumber
+        }
+    }
+
+    $bios = Try-Collect { Get-CimInstance -ClassName Win32_BIOS -ErrorAction Stop } 'Win32_BIOS'
+    if ($bios) {
+        $h.Bios = [pscustomobject]@{
+            Manufacturer = [string]$bios.Manufacturer
+            Version      = [string]$bios.SMBIOSBIOSVersion
+            ReleaseDate  = $bios.ReleaseDate
+            Serial       = [string]$bios.SerialNumber
+        }
+    }
+
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
+    if ($cs) {
+        $h.SystemModel = ('{0} {1}' -f $cs.Manufacturer, $cs.Model).Trim()
+        $h.IsLaptop = ($cs.PCSystemType -eq 2)
+    }
+
+    $mem = Try-Collect { Get-CimInstance -ClassName Win32_PhysicalMemory -ErrorAction Stop } 'Win32_PhysicalMemory'
+    if ($mem) {
+        foreach ($m in $mem) {
+            $capGb = 0
+            if ($m.Capacity) { $capGb = [math]::Round(([double]$m.Capacity / 1GB), 0) }
+            $h.RamModules += [pscustomobject]@{
+                Slot         = [string]$m.DeviceLocator
+                SizeGB       = $capGb
+                SpeedMHz     = $m.Speed
+                ConfiguredMHz = $m.ConfiguredClockSpeed
+                Type         = (Get-MemoryTypeName $m.SMBIOSMemoryType)
+                FormFactor   = (Get-FormFactorName $m.FormFactor)
+                Manufacturer = [string]$m.Manufacturer
+                PartNumber   = ([string]$m.PartNumber).Trim()
+            }
+        }
+        $h.RamSlotsUsed = $h.RamModules.Count
+    }
+
+    $arr = Try-Collect { Get-CimInstance -ClassName Win32_PhysicalMemoryArray -ErrorAction Stop } 'Win32_PhysicalMemoryArray'
+    if ($arr) {
+        $total = 0
+        foreach ($a in $arr) { if ($a.MemoryDevices) { $total = $total + [int]$a.MemoryDevices } }
+        if ($total -gt 0) { $h.RamSlotsTotal = $total }
+    }
+
+    $gpus = Try-Collect { Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop } 'Win32_VideoController'
+    if ($gpus) {
+        $gpuMem = Get-GpuMemoryMap
+        foreach ($g in $gpus) {
+            $ram = $g.AdapterRAM
+            $key = [string]$g.Name
+            if ($gpuMem -and $gpuMem.ContainsKey($key)) { $ram = $gpuMem[$key] }
+            $h.Gpus += [pscustomobject]@{
+                Name         = [string]$g.Name
+                DriverVersion = [string]$g.DriverVersion
+                DriverDate   = $g.DriverDate
+                AdapterRam   = $ram
+                Resolution   = ('{0}x{1} @ {2}Hz' -f $g.CurrentHorizontalResolution, $g.CurrentVerticalResolution, $g.CurrentRefreshRate)
+                Status       = [string]$g.Status
+            }
+        }
+    }
+
+    $nics = Try-Collect { Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction Stop } 'Win32_NetworkAdapter'
+    if ($nics) {
+        foreach ($n in ($nics | Where-Object { $_.PhysicalAdapter })) {
+            $h.Nics += [pscustomobject]@{
+                Name      = [string]$n.Name
+                Mac       = [string]$n.MACAddress
+                SpeedBps  = $n.Speed
+                NetEnabled = $n.NetEnabled
+                Type      = [string]$n.AdapterType
+            }
+        }
+    }
+
+    $bat = Try-Collect { Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop } 'Win32_Battery'
+    if ($bat) {
+        $b = @($bat)[0]
+        $design = $null
+        $full   = $null
+        $cycles = $null
+        try { $design = (Get-CimInstance -Namespace 'root/wmi' -ClassName BatteryStaticData -ErrorAction Stop | Select-Object -First 1).DesignedCapacity } catch { }
+        try { $full = (Get-CimInstance -Namespace 'root/wmi' -ClassName BatteryFullChargedCapacity -ErrorAction Stop | Select-Object -First 1).FullChargedCapacity } catch { }
+        try { $cycles = (Get-CimInstance -Namespace 'root/wmi' -ClassName BatteryCycleCount -ErrorAction Stop | Select-Object -First 1).CycleCount } catch { }
+        $wear = $null
+        if ($design -and $full -and [double]$design -gt 0) {
+            $wear = [math]::Round(100 - (([double]$full / [double]$design) * 100), 0)
+        }
+        $h.Battery = [pscustomobject]@{
+            Name        = [string]$b.Name
+            ChargePct   = $b.EstimatedChargeRemaining
+            Status      = [string]$b.BatteryStatus
+            DesignMWh   = $design
+            FullMWh     = $full
+            WearPct     = $wear
+            Cycles      = $cycles
+        }
+        if ($wear -ne $null -and $wear -ge 30) {
+            Add-Finding 'amber' 'Hardware' ('Battery wear {0}% - battery time is shorter' -f $wear)
+        }
+    }
+
+    $pnp = Get-CimCached -ClassName 'Win32_PnPEntity' -Filter 'ConfigManagerErrorCode <> 0'
+    if ($pnp) {
+        foreach ($p in @($pnp)) {
+            $h.ProblemDevices += [pscustomobject]@{
+                Name    = [string]$p.Name
+                Class   = [string]$p.PNPClass
+                Code    = [int]$p.ConfigManagerErrorCode
+                Meaning = (Get-PnpErrorName $p.ConfigManagerErrorCode)
+                DeviceId = [string]$p.DeviceID
+            }
+        }
+        foreach ($p in $h.ProblemDevices) {
+            $lvl = 'amber'
+            if ($p.Code -eq 28 -or $p.Code -eq 43 -or $p.Code -eq 10) { $lvl = 'red' }
+            Add-Finding $lvl 'Devices' ('{0}: {1}' -f $p.Name, $p.Meaning)
+        }
+    }
+
+    if ($h.RamSlotsTotal -and $h.RamSlotsUsed -and $h.RamSlotsTotal -gt $h.RamSlotsUsed) {
+        Add-Finding 'info' 'Hardware' ('{0} of {1} memory slots are free - RAM can be expanded' -f ($h.RamSlotsTotal - $h.RamSlotsUsed), $h.RamSlotsTotal)
+    }
+
+    return $h
+}
+
+
+# ============================================================
+#  Collect: cooling and fans
+# ============================================================
+
+function Collect-Cooling {
+    $c = @{}
+    $c.Available = $false
+    $c.Source    = ''
+    $c.Sensors   = @()
+    $c.Note      = ''
+
+    $namespaces = @('root/LibreHardwareMonitor', 'root/OpenHardwareMonitor')
+    $classNames = @('Sensor', 'Sensors')
+    foreach ($ns in $namespaces) {
+        foreach ($cls in $classNames) {
+            $sensors = $null
+            try { $sensors = Get-CimInstance -Namespace $ns -ClassName $cls -ErrorAction Stop } catch { $sensors = $null }
+            if ($sensors) {
+                $list = @()
+                foreach ($s in $sensors) {
+                    $type = [string]$s.SensorType
+                    if ($type -ne 'Temperature' -and $type -ne 'Fan' -and $type -ne 'Power' -and $type -ne 'Load') { continue }
+                    $list += [pscustomobject]@{
+                        Type  = $type
+                        Name  = [string]$s.Name
+                        Value = $s.Value
+                        Min   = $s.Min
+                        Max   = $s.Max
+                    }
+                }
+                if ($list.Count -gt 0) {
+                    $c.Available = $true
+                    $c.Source    = $ns
+                    $c.Sensors   = @($list | Sort-Object -Property Type, Name)
+                    break
+                }
+            }
+        }
+        if ($c.Available) { break }
+    }
+
+    if (-not $c.Available) {
+        # Fallback: ACPI thermal zone, usually imprecise but better than nothing
+        $tz = $null
+        try { $tz = Get-CimInstance -Namespace 'root/wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop } catch { $tz = $null }
+        if ($tz) {
+            $list = @()
+            $i = 0
+            foreach ($t in $tz) {
+                $i++
+                $celsius = [math]::Round((([double]$t.CurrentTemperature / 10) - 273.15), 1)
+                if ($celsius -gt 0 -and $celsius -lt 120) {
+                    $list += [pscustomobject]@{
+                        Type  = 'Temperature'
+                        Name  = ('ACPI thermal zone {0}' -f $i)
+                        Value = $celsius
+                        Min   = $null
+                        Max   = $null
+                    }
+                }
+            }
+            if ($list.Count -gt 0) {
+                $c.Available = $true
+                $c.Source    = 'ACPI'
+                $c.Sensors   = $list
+            }
+        }
+    }
+
+    if ($c.Available) {
+        $temps = @($c.Sensors | Where-Object { $_.Type -eq 'Temperature' -and $null -ne $_.Value })
+        $max = 0
+        foreach ($t in $temps) { if ([double]$t.Value -gt $max) { $max = [double]$t.Value } }
+        if ($max -ge 95) {
+            Add-Finding 'red' 'Cooling' ('Temperature very high: {0}°C' -f $max)
+        } elseif ($max -ge 85) {
+            Add-Finding 'amber' 'Cooling' ('High temperature: {0}°C' -f $max)
+        }
+        $fans = @($c.Sensors | Where-Object { $_.Type -eq 'Fan' })
+        if ($fans.Count -gt 0) {
+            $running = @($fans | Where-Object { $_.Value -and [double]$_.Value -gt 0 })
+            if ($running.Count -eq 0 -and $max -ge 70) {
+                Add-Finding 'red' 'Cooling' 'Temperature is high and no fan is spinning - check cooling'
+            }
+        }
+    } else {
+        $c.Note = 'Fan and temperature sensors are unavailable. LibreHardwareMonitor is not running, or its WMI provider is not enabled.'
+        Add-Finding 'info' 'Cooling' 'Fan speeds and temperatures are unavailable without LibreHardwareMonitor (optional)'
+    }
+
+    return $c
+}
+
+# ============================================================
+#  Collect: network
+# ============================================================
+
+# Parses the output of "netsh wlan show interfaces".
+# Matches by value shape (percent, MAC, GHz, 802.11, Mbps) rather than by label,
+# so it also works when Windows shows the labels in another language.
+function ConvertFrom-NetshWlan {
+    param([string[]]$Lines)
+
+    if (-not $Lines) { return $null }
+    $pairs = @()
+    foreach ($line in $Lines) {
+        if ([string]$line -match '^\s*([^:]{2,60}?)\s*:\s*(.+?)\s*$') {
+            $pairs += [pscustomobject]@{ Key = $Matches[1].Trim(); Val = $Matches[2].Trim() }
+        }
+    }
+    if (-not $pairs.Count) { return $null }
+
+    # SSID: prefer the connection profile name, which is language independent.
+    # The netsh label "Name"/"שם" is the adapter name ("Wi-Fi"), not the SSID, so it is never used.
+    $ssid = ''
+    $prof0 = Try-Collect { Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.InterfaceAlias -match 'Wi-?Fi|WLAN|אלחוטי' } | Select-Object -First 1 } 'NetConnectionProfile'
+    if ($prof0 -and $prof0.Name) { $ssid = [string]$prof0.Name }
+    if (-not $ssid) {
+        foreach ($p in $pairs) { if ($p.Key -match '^(SSID|שם הרשת)$') { $ssid = $p.Val; break } }
+    }
+
+    $signal = $null
+    foreach ($p in $pairs) { if ($p.Val -match '^(\d{1,3})\s*%$') { $signal = [int]$Matches[1]; break } }
+
+    # BSSID: netsh lists "Physical address" (the adapter MAC) before the BSSID line,
+    # so match the label first and only fall back to the last MAC-shaped value.
+    $macPattern = '^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$'
+    $bssid = ''
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'BSSID' -and $p.Val -match $macPattern) { $bssid = $p.Val; break }
+    }
+    if (-not $bssid) {
+        $macs = @()
+        foreach ($p in $pairs) {
+            if ($p.Key -match 'BSSID') { continue }
+            if ($p.Val -match $macPattern) { $macs += $p.Val }
+        }
+        if ($macs.Count -ge 2) { $bssid = $macs[$macs.Count - 1] }
+    }
 
     $band = ''
     foreach ($p in $pairs) { if ($p.Val -match '^\d+(\.\d+)?\s*(GHz|MHz)$') { $band = $p.Val; break } }
@@ -1557,7 +3033,7 @@ body {
   font-family: "Segoe UI", Arial, sans-serif;
   font-size: 15px;
   line-height: 1.55;
-  direction: rtl;
+  direction: ltr;
 }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 60px; }
 header.top {
@@ -1616,7 +3092,7 @@ section > h2 .num {
 .kpi-sub { color: var(--muted); font-size: 12px; }
 .tw { overflow-x: auto; margin: 10px 0 4px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: #f7f9fb; color: #475467; font-weight: 600; font-size: 13px; white-space: nowrap; }
 tbody tr:nth-child(even) { background: #fcfcfd; }
 td.empty { color: var(--muted); text-align: center; }
@@ -1639,14 +3115,14 @@ td.empty { color: var(--muted); text-align: center; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .callout {
   border: 1px solid var(--line);
-  border-right: 5px solid var(--blue);
+  border-left: 5px solid var(--blue);
   background: #f8fbff;
   border-radius: 10px;
   padding: 12px 14px;
   margin: 12px 0 0;
   font-size: 14px;
 }
-.callout.warn { border-right-color: var(--amber); background: #fffbf0; }
+.callout.warn { border-left-color: var(--amber); background: #fffbf0; }
 .callout a { color: var(--blue); }
 .clean {
   border: 1px solid #abefc6;
@@ -1664,7 +3140,7 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
 '@
 
     $null = $p.Add('<!DOCTYPE html>')
-    $null = $p.Add('<html lang="he" dir="rtl">')
+    $null = $p.Add('<html lang="en" dir="ltr">')
     $null = $p.Add('<head>')
     $null = $p.Add('<meta charset="utf-8">')
     $null = $p.Add('<meta name="viewport" content="width=device-width, initial-scale=1">')
@@ -1720,7 +3196,10 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
     }
     $null = $p.Add('</section>')
 
-    # Current metrics
+    # Current metrics: two samples about a second apart, otherwise the network
+    # rate has no previous counter to compare against and shows "-" on a fresh run.
+    $null = Get-LiveSnapshot
+    Start-Sleep -Milliseconds 1000
     $live = Get-LiveSnapshot
     $null = $p.Add('<section>')
     $null = $p.Add('<h2><span class="num">2</span> Status now</h2>')
