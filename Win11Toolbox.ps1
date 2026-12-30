@@ -268,10 +268,35 @@ function Invoke-ConfirmedAction {
 #  איסוף: מערכת
 # ============================================================
 
+# מטמון קצר-טווח לסריקה אחת: מונע שאילתות WMI כפולות על אותם אובייקטים
+# (Win32_ComputerSystem נקרא בשלושה מקומות, Win32_OperatingSystem בשניים).
+$script:CimCache = @{}
+
+function Clear-CimCache {
+    $script:CimCache = @{}
+}
+
+function Get-CimCached {
+    param(
+        [string]$ClassName,
+        [string]$Filter = ''
+    )
+    $key = $ClassName + '|' + $Filter
+    if ($script:CimCache.ContainsKey($key)) { return $script:CimCache[$key] }
+    $val = $null
+    if ($Filter) {
+        $val = Try-Collect { Get-CimInstance -ClassName $ClassName -Filter $Filter -ErrorAction Stop } $ClassName
+    } else {
+        $val = Try-Collect { Get-CimInstance -ClassName $ClassName -ErrorAction Stop } $ClassName
+    }
+    $script:CimCache[$key] = $val
+    return $val
+}
+
 function Collect-System {
     $s = @{}
-    $os = Try-Collect { Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop } 'Win32_OperatingSystem'
-    $cs = Try-Collect { Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop } 'Win32_ComputerSystem'
+    $os = Get-CimCached -ClassName 'Win32_OperatingSystem'
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
 
     $s.ComputerName = $env:COMPUTERNAME
     $s.UserName     = $env:USERNAME
@@ -584,7 +609,7 @@ function Collect-Hardware {
         }
     }
 
-    $cs = Try-Collect { Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop } 'Win32_ComputerSystem'
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
     if ($cs) {
         $h.SystemModel = ('{0} {1}' -f $cs.Manufacturer, $cs.Model).Trim()
         $h.IsLaptop = ($cs.PCSystemType -eq 2)
@@ -670,9 +695,9 @@ function Collect-Hardware {
         }
     }
 
-    $pnp = Try-Collect { Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop } 'Win32_PnPEntity'
+    $pnp = Get-CimCached -ClassName 'Win32_PnPEntity' -Filter 'ConfigManagerErrorCode <> 0'
     if ($pnp) {
-        foreach ($p in ($pnp | Where-Object { $_.ConfigManagerErrorCode -ne 0 })) {
+        foreach ($p in @($pnp)) {
             $h.ProblemDevices += [pscustomobject]@{
                 Name    = [string]$p.Name
                 Class   = [string]$p.PNPClass
@@ -1003,7 +1028,7 @@ function Collect-Apps {
     $a.Listening  = 0
 
     $logical = 1
-    $cs = Try-Collect { Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop } 'Win32_ComputerSystem'
+    $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
     if ($cs -and $cs.NumberOfLogicalProcessors) { $logical = [int]$cs.NumberOfLogicalProcessors }
 
     $procs = @{}
@@ -1080,6 +1105,7 @@ function Collect-Apps {
 }
 
 function Collect-All {
+    Clear-CimCache
     $script:Findings.Clear()
     $script:Errors.Clear()
     $script:Data = @{}
@@ -1098,6 +1124,7 @@ function Collect-All {
 # איסוף מדורג: כל שלב נאסף בנפרד כדי שהממשק יראה כרטיסים מוכנים תוך כדי,
 # במקום מסך ריק עד סוף האיסוף.
 function Start-Collect {
+    Clear-CimCache
     $script:Findings.Clear()
     $script:Errors.Clear()
     $script:Data = @{}
@@ -1397,7 +1424,7 @@ function Get-LiveSnapshot {
     $cpu = Try-Collect { Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop } 'PerfOS'
     if ($cpu) { $snap.CpuPct = [int]$cpu.PercentProcessorTime }
 
-    $os = Try-Collect { Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop } 'OS'
+    $os = Get-CimCached -ClassName 'Win32_OperatingSystem'
     if ($os) {
         $total = [double]$os.TotalVisibleMemorySize
         $free  = [double]$os.FreePhysicalMemory
