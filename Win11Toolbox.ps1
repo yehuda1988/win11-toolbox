@@ -25,7 +25,10 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
 $script:AppTitle     = 'Windows 11 Toolbox'
-$script:Version      = '2.2'
+# Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
+# report and the release tag cannot drift apart. The literal below is the fallback for a
+# source run through Start.bat, and CI keeps it equal to version.txt.
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.6' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -417,7 +420,7 @@ function Collect-Storage {
     if ($pd) {
         foreach ($d in $pd) {
             $rel = $null
-            try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop } catch { Log ('reliability counter failed for ' + [string]$d.FriendlyName + ': ' + $_.Exception.Message) }
+            try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop } catch { Write-Log ('reliability counter failed for ' + [string]$d.FriendlyName + ': ' + $_.Exception.Message) }
             $item = [pscustomobject]@{
                 Name     = [string]$d.FriendlyName
                 Media    = [string]$d.MediaType
@@ -509,19 +512,29 @@ function Collect-Storage {
 function Get-GpuMemoryMap {
     $map = @{}
     $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    # Enumerating the class key with -ErrorAction Stop aborted the whole lookup as soon as one
+    # protected subkey refused access, which left every card with the saturated 4 GB value.
+    # Read the numbered display keys one at a time and let a single failure skip that key.
+    $names = @()
     try {
-        foreach ($key in (Get-ChildItem -Path $base -ErrorAction Stop)) {
-            try {
-                $props = Get-ItemProperty -Path $key.PSPath -ErrorAction Stop
-                if ($null -eq $props) { continue }
-                $qw = $props.'HardwareInformation.qwMemorySize'
-                if ($null -eq $qw) { continue }
-                $name = [string]$props.DriverDesc
-                if ([string]::IsNullOrWhiteSpace($name)) { continue }
-                $map[$name] = [int64]$qw
-            } catch { Log ('gpu key read failed: ' + $_.Exception.Message) }
+        $names = @(Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSChildName -match '^[0-9]{4}$' } |
+            ForEach-Object { $_.PSChildName })
+    } catch { Write-Log ('gpu registry enumerate failed: ' + $_.Exception.Message) }
+    foreach ($sub in $names) {
+        $path = Join-Path $base $sub
+        try {
+            $props = Get-ItemProperty -LiteralPath $path -ErrorAction Stop
+            if ($null -eq $props) { continue }
+            $qw = $props.'HardwareInformation.qwMemorySize'
+            if ($null -eq $qw) { continue }
+            $name = [string]$props.DriverDesc
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            $map[$name] = [int64]$qw
+        } catch {
+            # A protected key is normal on some drivers; the empty map is already visible in the report.
         }
-    } catch { Log ('gpu registry read failed: ' + $_.Exception.Message) }
+    }
     return $map
 }
 
@@ -1050,9 +1063,9 @@ function Collect-Network {
         } else {
             $sw.Stop()
             $dnsMs = 3000
-            Log 'dns check timed out after 3000 ms'
+            Write-Log 'dns check timed out after 3000 ms'
         }
-    } catch { $dnsOk = $false; Log ('dns check failed: ' + $_.Exception.Message) }
+    } catch { $dnsOk = $false; Write-Log ('dns check failed: ' + $_.Exception.Message) }
     $n.Checks += [pscustomobject]@{
         Name   = 'Name resolution (DNS)'
         Target = 'www.microsoft.com'
