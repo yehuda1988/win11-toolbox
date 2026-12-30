@@ -43,11 +43,7 @@ The tool reads. It changes no setting, installs nothing, deletes nothing, and ne
 
 ## Build from source
 
-```
-build\build.bat
-```
-
-The build produces `build\out\Win11Toolbox.exe` from `build\src\Program.cs` and embeds `Win11Toolbox.ps1` and `ui\index.html`. It needs the .NET SDK 8 on the build machine only; the resulting exe runs on the .NET Framework that ships with Windows.
+The exe is built by the GitHub Actions workflow in `.github/workflows/ci.yml` with `dotnet publish` on `build/src/Win11Toolbox.csproj`. The project embeds `Win11Toolbox.ps1` and `ui/index.html`, so the exe is a single self-contained file. Build it the same way locally with the .NET SDK 8; the result runs on the .NET Framework that ships with Windows.
 
 `sample-report.html` in this repository is a report produced by the current code against mock data, so you can see the output without running anything.
 
