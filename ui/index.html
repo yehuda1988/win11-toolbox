@@ -205,6 +205,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
         </div>
         <div class="grid" style="margin-top:12px">
           <div class="card wide"><h3>מצב לפי נושא</h3><p class="hint">ירוק: לא נמצאה בעיה</p><div class="chips" id="ovAreas" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+      <div class="card wide" id="ovErrCard" style="display:none"><h3>בעיות איסוף</h3><p class="hint">מה לא הצליח להיקרא, ולמה</p><div id="ovErrors"></div></div>
         </div>
       </section>
 
@@ -434,7 +435,7 @@ function renderAll() {
   const meta = m.meta || {};
   $("mach").textContent = (meta.machine || "") + (meta.os ? " · " + meta.os : "") + (meta.isAdmin ? " · מנהל" : " · ללא מנהל");
   if (m.live) applyLive(m.live, true);
-  renderFindings(); renderSystem(); renderAreas(); renderStorage(); renderHardware(); renderCooling(); renderNetwork(); renderApps(); renderAbout();
+  renderFindings(); renderSystem(); renderAreas(); renderErrors(); renderStorage(); renderHardware(); renderCooling(); renderNetwork(); renderApps(); renderAbout();
   drawAllCharts();
 }
 function renderFindings() {
@@ -455,10 +456,21 @@ function renderSystem() {
     .map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
   $("ovSystem").innerHTML = sysHtml || (loading() ? skel(5) : '<div class="empty">אין נתונים</div>');
 }
+function renderErrors() {
+  const m = app.model || {}, errs = m.errors || [], card = $("ovErrCard");
+  if (!card) return;
+  const list = [];
+  if (m.isAdmin === false) list.push("הכלי רץ בלי הרשאת מנהל: נתוני SMART, שחיקת דיסקים וחלק מנתוני הסוללה לא זמינים. הרצה כמנהל מוסיפה אותם.");
+  errs.slice(0, 8).forEach(e => list.push(String(e)));
+  if (!list.length) { card.style.display = "none"; $("ovErrors").innerHTML = ""; return; }
+  card.style.display = "";
+  $("ovErrors").innerHTML = list.map(t => '<div class="finding"><div>' + chip("amber", "מידע") + '</div><div class="txt">' + esc(t) + "</div></div>").join("");
+}
+
 function renderAreas() {
   const m = app.model || {}, areas = m.areas || [];
   $("ovAreas").innerHTML = areas.length ? areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("")
-    : (loading() ? skel(1) : '<div class="empty">אין נתונים</div>');
+    : (loading() ? '<div class="empty">טוען...</div>' : '<div class="empty">אין נתונים</div>');
 }
 function renderStorage() {
   const s = (app.model || {}).storage || {};
@@ -587,6 +599,8 @@ const MOCK = {
   meta: { machine: "WS-DEMO01", user: "CONTOSO\\yossi", os: "Windows 11 Pro 23H2", model: "Dell OptiPlex 7010", ram: "32 GB", uptime: "12 ימים 4 שעות", storage: "תקין", isAdmin: true, stamp: "30/12/2026 11:20", version: "2.0" },
   live: { cpu: 34, ram: 71, ramUsed: 23250000000, ramTotal: 32000000000, disk: 12, diskR: 3.4, diskW: 1.1, netRx: 248, netTx: 39, time: "11:20:04",
     path: [ { name: "שער", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "10.0.4.10", ok: true, ms: 24 }, { name: "אינטרנט", target: "1.1.1.1:443", ok: true, ms: 38 } ] },
+  errors: ["SMART: נדרשת הרשאת מנהל"],
+  isAdmin: false,
   areas: [ { name: "מערכת", level: "green", label: "תקין" }, { name: "אחסון", level: "amber", label: "לבדיקה" }, { name: "חומרה", level: "amber", label: "לבדיקה" }, { name: "קירור", level: "green", label: "תקין" }, { name: "רשת", level: "green", label: "תקין" }, { name: "התקנים", level: "amber", label: "לבדיקה" } ],
   findings: [
     { level: "amber", area: "אחסון", text: "כונן C: מתמלא: 87.2% בשימוש, פנוי 61 GB", plain: "הכונן של Windows מתמלא. כדאי לפנות מקום לפני שהוא ייגמר.", fix: "לפנות קבצים שאין בהם צורך" },
