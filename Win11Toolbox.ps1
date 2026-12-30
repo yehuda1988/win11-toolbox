@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
 $script:AppTitle     = 'Windows 11 Toolbox'
-$script:Version      = '2.0'
+$script:Version      = '2.2'
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -417,7 +417,7 @@ function Collect-Storage {
     if ($pd) {
         foreach ($d in $pd) {
             $rel = $null
-            try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop } catch { }
+            try { $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop } catch { Log ('reliability counter failed for ' + [string]$d.FriendlyName + ': ' + $_.Exception.Message) }
             $item = [pscustomobject]@{
                 Name     = [string]$d.FriendlyName
                 Media    = [string]$d.MediaType
@@ -493,7 +493,9 @@ function Collect-Storage {
         }
     }
 
-    if ($r.Disks.Count -gt 0 -and $null -eq $r.Disks[0].Wear) {
+    $missingWear = 0
+    foreach ($d in $r.Disks) { if ($null -eq $d.Wear) { $missingWear++ } }
+    if ($missingWear -gt 0) {
         $r.Note = 'Wear and temperature data are available only when running as admin, and only on disks that expose it.'
     } else {
         $r.Note = ''
@@ -737,6 +739,8 @@ function Collect-Hardware {
             }
         }
         foreach ($p in $h.ProblemDevices) {
+            # 22 = disabled by the user, 45 = not currently connected: normal states, not faults.
+            if ($p.Code -eq 22 -or $p.Code -eq 45) { continue }
             $lvl = 'amber'
             if ($p.Code -eq 28 -or $p.Code -eq 43 -or $p.Code -eq 10) { $lvl = 'red' }
             Add-Finding $lvl 'Devices' ('{0}: {1}' -f $p.Name, $p.Meaning)
@@ -1037,11 +1041,18 @@ function Collect-Network {
     $dnsMs = -1
     try {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        $res = [System.Net.Dns]::GetHostAddresses('www.microsoft.com')
-        $sw.Stop()
-        $dnsMs = [int]$sw.ElapsedMilliseconds
-        if ($res -and $res.Count -gt 0) { $dnsOk = $true }
-    } catch { $dnsOk = $false }
+        $dnsTask = [System.Net.Dns]::GetHostAddressesAsync('www.microsoft.com')
+        if ($dnsTask.Wait(3000)) {
+            $res = $dnsTask.Result
+            $sw.Stop()
+            $dnsMs = [int]$sw.ElapsedMilliseconds
+            if ($res -and $res.Count -gt 0) { $dnsOk = $true }
+        } else {
+            $sw.Stop()
+            $dnsMs = 3000
+            Log 'dns check timed out after 3000 ms'
+        }
+    } catch { $dnsOk = $false; Log ('dns check failed: ' + $_.Exception.Message) }
     $n.Checks += [pscustomobject]@{
         Name   = 'Name resolution (DNS)'
         Target = 'www.microsoft.com'
