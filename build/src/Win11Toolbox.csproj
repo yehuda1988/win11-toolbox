@@ -12,8 +12,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
-    <Version>2.2.0.0</Version>
-    <FileVersion>2.2.0.0</FileVersion>
+    <!-- Single source of truth: version.txt at the repository root. The launcher passes its
+         assembly version to the script, so the app, the exe, the report and the release agree. -->
+    <ToolVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../version.txt').Trim())</ToolVersion>
+    <Version>$(ToolVersion).0</Version>
+    <FileVersion>$(ToolVersion).0</FileVersion>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <Company>Yehuda Asraf</Company>
     <Product>Win11Toolbox</Product>
