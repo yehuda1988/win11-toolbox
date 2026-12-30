@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ערכת כלים ל-Windows 11</title>
+<title>Windows 11 Toolbox</title>
 <style>
 :root{
   --bg:#0d1117; --bg2:#111823; --card:#161d29; --card2:#1b2431;
@@ -17,7 +17,7 @@ html,body{height:100%}
 body{
   margin:0; background:var(--bg); color:var(--ink);
   font-family:"Segoe UI",Arial,sans-serif; font-size:14px; line-height:1.5;
-  direction:rtl; overflow:hidden;
+  direction:ltr; overflow:hidden;
 }
 .app{display:grid; grid-template-rows:56px 1fr; height:100vh}
 /* ---------- top bar ---------- */
@@ -60,7 +60,7 @@ body{
   padding:10px 8px; overflow-y:auto;
 }
 .nav button{
-  display:flex; align-items:center; gap:10px; width:100%; text-align:right;
+  display:flex; align-items:center; gap:10px; width:100%; text-align:left;
   background:transparent; border:0; color:var(--muted); padding:9px 12px;
   border-radius:10px; cursor:pointer; font-size:13.5px; font-family:inherit;
 }
@@ -99,7 +99,7 @@ body{
 .scroll{overflow:auto; max-height:340px; border-radius:10px; border:1px solid var(--line)}
 .scroll.tall{max-height:520px}
 table{width:100%; border-collapse:collapse; font-size:13px}
-th,td{text-align:right; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap}
+th,td{text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap}
 td.wrap{white-space:normal; word-break:break-word; min-width:140px}
 thead th{position:sticky; top:0; background:#18212e; color:var(--muted); font-weight:600; font-size:12.5px; z-index:1}
 tbody tr:hover{background:#18212e}
@@ -168,101 +168,101 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
   <header class="topbar">
     <div class="brand">
       <div class="logo">W11</div>
-      <div><b>ערכת כלים</b><br><span id="mach">טוען...</span></div>
+      <div><b>Toolbox</b><br><span id="mach">Loading...</span></div>
     </div>
-    <div class="search"><span class="ico">&#9906;</span><input id="q" placeholder="חיפוש: כונן, סוללה, DNS, תהליך..."></div>
+    <div class="search"><span class="ico">&#9906;</span><input id="q" placeholder="Search: drive, battery, DNS, process..."></div>
     <div class="tools">
-      <span class="pill" id="statePill"><span class="dot"></span><span id="stateTxt">טוען נתונים</span></span>
-      <button class="btn" id="btnLive">עצור עדכון</button>
-      <button class="btn" id="btnRefresh">רענון</button>
-      <button class="btn primary" id="btnReport">דוח HTML</button>
+      <span class="pill" id="statePill"><span class="dot"></span><span id="stateTxt">Loading data</span></span>
+      <button class="btn" id="btnLive">Stop live</button>
+      <button class="btn" id="btnRefresh">Refresh</button>
+      <button class="btn primary" id="btnReport">HTML report</button>
     </div>
   </header>
   <div class="shell">
     <nav class="nav" id="nav">
-      <button data-page="overview" class="on">סקירה</button>
-      <button data-page="storage">אחסון</button>
-      <button data-page="hardware">חומרה</button>
-      <button data-page="cooling">קירור</button>
-      <button data-page="network">רשת</button>
-      <button data-page="apps">יישומים</button>
+      <button data-page="overview" class="on">Overview</button>
+      <button data-page="storage">Storage</button>
+      <button data-page="hardware">Hardware</button>
+      <button data-page="cooling">Cooling</button>
+      <button data-page="network">Network</button>
+      <button data-page="apps">Apps</button>
       <div class="sep"></div>
-      <button data-page="settings">הגדרות</button>
+      <button data-page="settings">Settings</button>
     </nav>
     <main class="main" id="main">
 
       <div class="banner" id="banner"></div>
       <section class="page on" id="page-overview">
         <div class="grid k4">
-          <div class="card stat"><div class="cap">עומס מעבד</div><div class="val" id="kCpu">-</div><canvas class="spark" id="spCpu"></canvas></div>
-          <div class="card stat"><div class="cap">זיכרון בשימוש</div><div class="val" id="kRam">-</div><div class="sub" id="kRamSub">&nbsp;</div><canvas class="spark" id="spRam"></canvas></div>
-          <div class="card stat"><div class="cap">פעילות דיסק</div><div class="val" id="kDisk">-</div><div class="sub" id="kDiskSub">&nbsp;</div><canvas class="spark" id="spDisk"></canvas></div>
-          <div class="card stat"><div class="cap">רשת (KB/s)</div><div class="val" id="kNet">-</div><div class="sub" id="kNetSub">&nbsp;</div><canvas class="spark" id="spNet"></canvas></div>
+          <div class="card stat"><div class="cap">CPU load</div><div class="val" id="kCpu">-</div><canvas class="spark" id="spCpu"></canvas></div>
+          <div class="card stat"><div class="cap">Memory used</div><div class="val" id="kRam">-</div><div class="sub" id="kRamSub">&nbsp;</div><canvas class="spark" id="spRam"></canvas></div>
+          <div class="card stat"><div class="cap">Disk activity</div><div class="val" id="kDisk">-</div><div class="sub" id="kDiskSub">&nbsp;</div><canvas class="spark" id="spDisk"></canvas></div>
+          <div class="card stat"><div class="cap">Network (KB/s)</div><div class="val" id="kNet">-</div><div class="sub" id="kNetSub">&nbsp;</div><canvas class="spark" id="spNet"></canvas></div>
         </div>
         <div class="grid k2" style="margin-top:12px">
-          <div class="card"><h3>ממצאים</h3><p class="hint">מהחמור לקל, בשפה פשוטה</p><div id="ovFindings"></div></div>
-          <div class="card"><h3>המחשב</h3><p class="hint">מערכת, דגם והרשאות</p><div class="kv" id="ovSystem"></div></div>
+          <div class="card"><h3>Findings</h3><p class="hint">Most severe first, in plain language</p><div id="ovFindings"></div></div>
+          <div class="card"><h3>This PC</h3><p class="hint">OS, model, privileges</p><div class="kv" id="ovSystem"></div></div>
         </div>
         <div class="grid" style="margin-top:12px">
-          <div class="card wide"><h3>מצב לפי נושא</h3><p class="hint">ירוק: לא נמצאה בעיה</p><div class="chips" id="ovAreas" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
-      <div class="card wide" id="ovErrCard" style="display:none"><h3>בעיות איסוף</h3><p class="hint">מה לא הצליח להיקרא, ולמה</p><div id="ovErrors"></div></div>
+          <div class="card wide"><h3>Status by area</h3><p class="hint">Green: no problem found</p><div class="chips" id="ovAreas" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+      <div class="card wide" id="ovErrCard" style="display:none"><h3>Collection problems</h3><p class="hint">What could not be read, and why</p><div id="ovErrors"></div></div>
         </div>
       </section>
 
       <section class="page" id="page-storage">
         <div class="grid">
-          <div class="card wide"><h3>נפחי דיסקים</h3><p class="hint">מקום פנוי ושימוש</p><div class="scroll" id="stVolumes"></div></div>
-          <div class="card wide"><h3>כוננים פיזיים</h3><p class="hint">בריאות, שחיקה, טמפרטורה ושעות עבודה</p><div class="scroll" id="stDisks"></div><p class="hint" id="stNote"></p></div>
+          <div class="card wide"><h3>Volumes</h3><p class="hint">Free space and usage</p><div class="scroll" id="stVolumes"></div></div>
+          <div class="card wide"><h3>Physical disks</h3><p class="hint">Health, wear, temperature and hours</p><div class="scroll" id="stDisks"></div><p class="hint" id="stNote"></p></div>
         </div>
       </section>
 
       <section class="page" id="page-hardware">
         <div class="grid k2">
-          <div class="card"><h3>מעבד, לוח אם ו-BIOS</h3><div class="kv" id="hwKv"></div></div>
-          <div class="card"><h3>סוללה</h3><div class="kv" id="hwBattery"></div></div>
-          <div class="card wide"><h3>מודולי זיכרון</h3><div class="scroll" id="hwRam"></div></div>
-          <div class="card wide"><h3>כרטיסים גרפיים</h3><div class="scroll" id="hwGpu"></div></div>
-          <div class="card wide"><h3>התקנים עם קוד שגיאה</h3><p class="hint">לרוב דרייבר חסר</p><div class="scroll" id="hwDev"></div></div>
+          <div class="card"><h3>CPU, motherboard and BIOS</h3><div class="kv" id="hwKv"></div></div>
+          <div class="card"><h3>Battery</h3><div class="kv" id="hwBattery"></div></div>
+          <div class="card wide"><h3>Memory modules</h3><div class="scroll" id="hwRam"></div></div>
+          <div class="card wide"><h3>Graphics cards</h3><div class="scroll" id="hwGpu"></div></div>
+          <div class="card wide"><h3>Devices with an error code</h3><p class="hint">Usually a missing driver</p><div class="scroll" id="hwDev"></div></div>
         </div>
       </section>
 
       <section class="page" id="page-cooling">
         <div class="grid">
-          <div class="card wide"><h3>חיישנים</h3><p class="hint" id="coSource"></p><div class="sensors" id="coSensors"></div><div id="coNote"></div></div>
+          <div class="card wide"><h3>Sensors</h3><p class="hint" id="coSource"></p><div class="sensors" id="coSensors"></div><div id="coNote"></div></div>
         </div>
       </section>
 
       <section class="page" id="page-network">
         <div class="grid k2">
-          <div class="card"><h3>מסלול חי</h3><p class="hint">שער, DNS ואינטרנט, נדגם כל שתי שניות</p><div class="hops" id="nwPath"></div></div>
-          <div class="card fill"><h3>תעבורת רשת</h3><p class="hint">הורדה והעלאה, KB/s</p><canvas id="nwChart"></canvas><div class="kv" id="nwTraffic" style="margin-top:8px"></div></div>
+          <div class="card"><h3>Live path</h3><p class="hint">Gateway, DNS and internet, sampled every 2s</p><div class="hops" id="nwPath"></div></div>
+          <div class="card fill"><h3>Network traffic</h3><p class="hint">Download and upload, KB/s</p><canvas id="nwChart"></canvas><div class="kv" id="nwTraffic" style="margin-top:8px"></div></div>
           <div class="card"><h3>Wi-Fi</h3><div class="wifi" id="nwWifi"></div></div>
-          <div class="card wide"><h3>מסלול מלא (tracert)</h3><p class="hint">לחיצה מריצה בדיקה שלוקחת כמה שניות</p><button class="btn" id="btnRoute">בדוק מסלול</button><div class="hops" id="nwRoute" style="margin-top:10px"></div></div>
-          <div class="card wide"><h3>מתאמים</h3><div class="scroll" id="nwAdapters"></div></div>
-          <div class="card wide"><h3>כתובות ו-DNS</h3><div class="scroll" id="nwIps"></div></div>
+          <div class="card wide"><h3>Full route (tracert)</h3><p class="hint">Click runs a check that takes a few seconds</p><button class="btn" id="btnRoute">Check route</button><div class="hops" id="nwRoute" style="margin-top:10px"></div></div>
+          <div class="card wide"><h3>Adapters</h3><div class="scroll" id="nwAdapters"></div></div>
+          <div class="card wide"><h3>Addresses and DNS</h3><div class="scroll" id="nwIps"></div></div>
         </div>
       </section>
 
       <section class="page" id="page-apps">
         <div class="grid">
-          <div class="card wide"><h3>תהליכים</h3><p class="hint" id="apHint">מעבד, זיכרון ודיסק</p><div class="scroll tall" id="apProcs"></div></div>
-          <div class="card wide"><h3>חיבורי רשת לפי תהליך</h3><div class="scroll" id="apConns"></div></div>
+          <div class="card wide"><h3>Processes</h3><p class="hint" id="apHint">CPU, memory and disk</p><div class="scroll tall" id="apProcs"></div></div>
+          <div class="card wide"><h3>Network connections by process</h3><div class="scroll" id="apConns"></div></div>
         </div>
       </section>
 
       <section class="page" id="page-settings">
         <div class="grid k2">
           <div class="card">
-            <h3>תצוגה ועדכון</h3>
-            <div class="setting"><div class="lab"><b>עדכון חי</b><span>רענון מדדים כל כמה שניות</span></div><div class="sw on" id="swLive"><i></i></div></div>
-            <div class="setting"><div class="lab"><b>קצב עדכון</b><span>כמה שניות בין דגימות</span></div>
-              <select id="selRate"><option value="1000">שנייה</option><option value="2000" selected>2 שניות</option><option value="5000">5 שניות</option></select></div>
-            <div class="setting"><div class="lab"><b>תצוגה צפופה</b><span>שורות וטבלאות קטנות יותר</span></div><div class="sw" id="swCompact"><i></i></div></div>
-            <div class="setting"><div class="lab"><b>הסתר מידע כללי</b><span>ממצאים שאינם דורשים טיפול</span></div><div class="sw on" id="swHideInfo"><i></i></div></div>
-            <div class="setting"><div class="lab"><b>הצג מחיצות מערכת</b><span>מחיצות ללא אות כונן (EFI, שחזור)</span></div><div class="sw" id="swSystem"><i></i></div></div>
+            <h3>Display and refresh</h3>
+            <div class="setting"><div class="lab"><b>Live refresh</b><span>Refresh metrics every few seconds</span></div><div class="sw on" id="swLive"><i></i></div></div>
+            <div class="setting"><div class="lab"><b>Refresh rate</b><span>Seconds between samples</span></div>
+              <select id="selRate"><option value="1000">1 second</option><option value="2000" selected>2 seconds</option><option value="5000">5 seconds</option></select></div>
+            <div class="setting"><div class="lab"><b>Compact view</b><span>Smaller rows and tables</span></div><div class="sw" id="swCompact"><i></i></div></div>
+            <div class="setting"><div class="lab"><b>Hide informational items</b><span>Findings that need no action</span></div><div class="sw on" id="swHideInfo"><i></i></div></div>
+            <div class="setting"><div class="lab"><b>Show system partitions</b><span>Partitions without a drive letter (EFI, recovery)</span></div><div class="sw" id="swSystem"><i></i></div></div>
           </div>
           <div class="card">
-            <h3>אודות</h3>
+            <h3>About</h3>
             <div class="kv" id="about"></div>
           </div>
         </div>
@@ -276,7 +276,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const lvlName = { red: "דחוף", amber: "לבדיקה", green: "תקין", info: "מידע" };
+const lvlName = { red: "Urgent", amber: "Check", green: "OK", info: "Info" };
 const app = { model: null, ready: false, live: null, hist: { cpu: [], ram: [], disk: [], net: [], rx: [], tx: [] }, settings: { live: true, rate: 2000, compact: false, hideInfo: true, showSystem: false }, timer: null, bridge: null };
 
 /* ---------- bridge ---------- */
@@ -294,8 +294,8 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       else if (m.type === "live") { applyLive(m.live); }
       else if (m.type === "route") { renderRoute(m.route || []); }
-      else if (m.type === "busy") { $("stateTxt").textContent = m.text || "עובד..."; }
-      else if (m.type === "error") { $("stateTxt").textContent = m.text || "שגיאה"; $("statePill").className = "pill bad"; }
+      else if (m.type === "busy") { $("stateTxt").textContent = m.text || "Working..."; }
+      else if (m.type === "error") { $("stateTxt").textContent = m.text || "Error"; $("statePill").className = "pill bad"; }
     });
     app.bootTimer = setTimeout(showDataProblem, 45000);
   } else {
@@ -307,11 +307,11 @@ window.addEventListener("DOMContentLoaded", () => {
 function showDataProblem() {
   clearTimeout(app.bootTimer);
   if (app.ready || (app.model && app.model.meta)) {
-    banner("האיסוף עדיין רץ ברקע. אפשר ללחוץ \"עדכון\" שוב.", false);
+    banner("Collection is still running in the background. You can press Refresh again.", false);
     return;
   }
-  banner("האיסוף לא התחיל. אפשר ללחוץ \"עדכון\", או להריץ Start-CLI.bat לדוח HTML.", true);
-  $("stateTxt").textContent = "האיסוף לא התחיל";
+  banner("Collection has not started. Press Refresh, or run Start-CLI.bat for an HTML report.", true);
+  $("stateTxt").textContent = "Collection did not start";
   $("statePill").className = "pill bad";
 }
 
@@ -320,11 +320,11 @@ function initUI() {
   document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => showPage(b.dataset.page)));
   $("q").addEventListener("input", () => applySearch($("q").value.trim()));
   $("btnLive").addEventListener("click", toggleLive);
-  $("btnRefresh").addEventListener("click", () => { $("stateTxt").textContent = "סורק..."; bridgeSend({ type: "refresh" }); });
+  $("btnRefresh").addEventListener("click", () => { $("stateTxt").textContent = "Scanning..."; bridgeSend({ type: "refresh" }); });
   $("btnReport").addEventListener("click", () => bridgeSend({ type: "report" }));
-  $("btnRoute").addEventListener("click", () => { $("nwRoute").innerHTML = '<div class="empty">בודק מסלול...</div>'; bridgeSend({ type: "route" }); });
+  $("btnRoute").addEventListener("click", () => { $("nwRoute").innerHTML = '<div class="empty">Checking route...</div>'; bridgeSend({ type: "route" }); });
   $("selRate").addEventListener("change", (e) => { app.settings.rate = +e.target.value; restartLive(); });
-  bindSwitch("swLive", "live", (v) => { $("btnLive").textContent = v ? "עצור עדכון" : "המשך עדכון"; v ? startLive() : stopLive(); });
+  bindSwitch("swLive", "live", (v) => { $("btnLive").textContent = v ? "Stop live" : "Resume live"; v ? startLive() : stopLive(); });
   bindSwitch("swCompact", "compact", (v) => document.body.classList.toggle("compact", v));
   bindSwitch("swHideInfo", "hideInfo", () => renderFindings());
   bindSwitch("swSystem", "showSystem", () => renderStorage());
@@ -348,7 +348,7 @@ function showPage(name) {
 function toggleLive() {
   app.settings.live = !app.settings.live;
   $("swLive").classList.toggle("on", app.settings.live);
-  $("btnLive").textContent = app.settings.live ? "עצור עדכון" : "המשך עדכון";
+  $("btnLive").textContent = app.settings.live ? "Stop live" : "Resume live";
   app.settings.live ? startLive() : stopLive();
 }
 function startLive() { stopLive(); if (app.bridge) { app.timer = setInterval(() => bridgeSend({ type: "live" }), app.settings.rate); } else { app.timer = setInterval(mockTick, app.settings.rate); } }
@@ -363,7 +363,7 @@ function bytes(n) {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return (i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + u[i];
 }
-function num(n, d) { if (n == null || n === "") return "-"; const v = Number(n); return isFinite(v) ? v.toLocaleString("he-IL", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }) : "-"; }
+function num(n, d) { if (n == null || n === "") return "-"; const v = Number(n); return isFinite(v) ? v.toLocaleString("en-GB", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }) : "-"; }
 function ltr(s) { return '<span class="ltr">' + esc(s) + "</span>"; }
 function loading() { return !app.ready; }
 function skel(n) { return '<div class="skel">' + new Array(n || 3).fill("<i></i>").join("") + "</div>"; }
@@ -374,7 +374,7 @@ function banner(text, bad) {
 }
 function auto(v) { if (v == null) return "-"; const t = String(v); return /[\u0590-\u05FF]/.test(t) ? esc(t) : ltr(t); }
 function tbl(heads, rows, cls) {
-  if (!rows || !rows.length) return loading() ? skel(3) : '<div class="empty">אין נתונים להצגה</div>';
+  if (!rows || !rows.length) return loading() ? skel(3) : '<div class="empty">No data to show</div>';
   let h = '<table class="' + (cls || "") + '"><thead><tr>' + heads.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>";
   for (const r of rows) h += "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>";
   return h + "</tbody></table>";
@@ -435,14 +435,14 @@ function drawAllCharts() {
 function renderAll() {
   const m = app.model || {};
   const meta = m.meta || {};
-  $("mach").textContent = (meta.machine || "") + (meta.os ? " · " + meta.os : "") + (meta.isAdmin ? " · מנהל" : " · ללא מנהל");
+  $("mach").textContent = (meta.machine || "") + (meta.os ? " · " + meta.os : "") + (meta.isAdmin ? " · admin" : " · no admin");
   if (m.live) applyLive(m.live, true);
   renderFindings(); renderSystem(); renderAreas(); renderErrors(); renderStorage(); renderHardware(); renderCooling(); renderNetwork(); renderApps(); renderAbout();
   drawAllCharts();
 }
 function renderFindings() {
   const m = app.model || {}, fs = (m.findings || []).filter(f => !(app.settings.hideInfo && f.level === "info"));
-  if (!fs.length) { $("ovFindings").innerHTML = loading() ? skel(3) : '<div class="chip green">לא נמצאו בעיות</div>'; return; }
+  if (!fs.length) { $("ovFindings").innerHTML = loading() ? skel(3) : '<div class="chip green">No problems found</div>'; return; }
   $("ovFindings").innerHTML = fs.map(f =>
     '<div class="finding"><div>' + chip(f.level) + '</div><div class="txt"><b>' + esc(f.area) + ":</b> " + esc(f.text) +
     (f.plain ? '<span class="why">' + esc(f.plain) + "</span>" : "") + "</div></div>").join("");
@@ -450,29 +450,29 @@ function renderFindings() {
 function renderSystem() {
   const m = app.model || {}, h = m.hardware || {}, meta = m.meta || {}, sys = m.system || {};
   const rows = [
-    ["מחשב", meta.machine], ["משתמש", sys.user], ["מערכת", meta.os],
-    ["דגם", meta.model], ["מעבד", h.cpu], ["זיכרון", meta.ram],
-    ["זמן מאתחול", meta.uptime], ["אחסון", meta.storage]
+    ["Computer", meta.machine], ["User", sys.user], ["OS", meta.os],
+    ["Model", meta.model], ["CPU", h.cpu], ["Memory", meta.ram],
+    ["Uptime", meta.uptime], ["Storage", meta.storage]
   ];
   const sysHtml = rows.filter(r => r[1] != null && r[1] !== "" && r[1] !== "-")
     .map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
-  $("ovSystem").innerHTML = sysHtml || (loading() ? skel(5) : '<div class="empty">אין נתונים</div>');
+  $("ovSystem").innerHTML = sysHtml || (loading() ? skel(5) : '<div class="empty">No data</div>');
 }
 function renderErrors() {
   const m = app.model || {}, errs = m.errors || [], card = $("ovErrCard");
   if (!card) return;
   const list = [];
-  if (m.isAdmin === false) list.push("הכלי רץ בלי הרשאת מנהל: נתוני SMART, שחיקת דיסקים וחלק מנתוני הסוללה לא זמינים. הרצה כמנהל מוסיפה אותם.");
+  if (m.isAdmin === false) list.push("The tool is running without administrator rights: SMART data, disk wear and some battery data are unavailable. Running as admin adds them.");
   errs.slice(0, 8).forEach(e => list.push(String(e)));
   if (!list.length) { card.style.display = "none"; $("ovErrors").innerHTML = ""; return; }
   card.style.display = "";
-  $("ovErrors").innerHTML = list.map(t => '<div class="finding"><div>' + chip("amber", "מידע") + '</div><div class="txt">' + esc(t) + "</div></div>").join("");
+  $("ovErrors").innerHTML = list.map(t => '<div class="finding"><div>' + chip("amber", "Info") + '</div><div class="txt">' + esc(t) + "</div></div>").join("");
 }
 
 function renderAreas() {
   const m = app.model || {}, areas = m.areas || [];
   $("ovAreas").innerHTML = areas.length ? areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("")
-    : (loading() ? '<div class="empty">טוען...</div>' : '<div class="empty">אין נתונים</div>');
+    : (loading() ? '<div class="empty">Loading...</div>' : '<div class="empty">No data</div>');
 }
 function isLettered(v) {
   if (v.hasLetter !== undefined && v.hasLetter !== null) { return !!v.hasLetter; }
@@ -483,43 +483,43 @@ function renderStorage() {
   const all = s.volumes || [];
   const shown = all.filter(v => app.settings.showSystem || isLettered(v));
   const hidden = all.length - shown.length;
-  $("stVolumes").innerHTML = tbl(["כונן", "תווית", "מערכת קבצים", "נפח", "פנוי", "בשימוש"],
+  $("stVolumes").innerHTML = tbl(["Drive", "Label", "File system", "Size", "Free", "Used"],
     shown.map(v => [ltr(v.letter), esc(v.label), esc(v.fs), ltr(bytes(v.size)), ltr(bytes(v.free)), bar(v.usedPct) + '<span class="sub" style="color:#8b9bb4;font-size:11.5px">' + num(v.usedPct, 1) + "%</span>"]))
-    + (hidden > 0 ? '<div class="empty">' + num(hidden) + " מחיצות מערכת ללא אות כונן מוסתרות. אפשר להציג אותן בהגדרות.</div>" : "");
-  $("stDisks").innerHTML = tbl(["דיסק", "סוג", "ממשק", "נפח", "בריאות", "שחיקה", "טמפרטורה", "שעות"],
+    + (hidden > 0 ? '<div class="empty">' + num(hidden) + " system partitions without a drive letter are hidden. You can show them in Settings.</div>" : "");
+  $("stDisks").innerHTML = tbl(["Disk", "Type", "Bus", "Size", "Health", "Wear", "Temp", "Hours"],
     (s.disks || []).map(d => [esc(d.name), esc(d.media), esc(d.bus), ltr(bytes(d.size)),
-      d.health === "תקין" || d.health === "Healthy" ? chip("green") : chip(d.health ? "amber" : "grey", d.health || "-"),
+      d.health === "OK" || d.health === "Healthy" ? chip("green") : chip(d.health ? "amber" : "grey", d.health || "-"),
       ltr(d.wear == null ? "-" : d.wear + "%"), ltr(d.temp == null ? "-" : d.temp + "°C"), ltr(num(d.hours))]));
   $("stNote").textContent = s.note || "";
 }
 function renderHardware() {
   const h = (app.model || {}).hardware || {};
-  const kv = [["מעבד", h.cpu], ["ליבות / תהליכונים", h.cores], ["מהירות", h.mhz ? h.mhz + " MHz" : ""],
-    ["לוח אם", h.board], ["BIOS", h.bios], ["תאריך BIOS", h.biosDate], ["חריצי זיכרון", h.ramSlots]];
+  const kv = [["CPU", h.cpu], ["Cores / threads", h.cores], ["Speed", h.mhz ? h.mhz + " MHz" : ""],
+    ["Motherboard", h.board], ["BIOS", h.bios], ["BIOS date", h.biosDate], ["Memory slots", h.ramSlots]];
   const hwHtml = kv.filter(r => r[1]).map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
-  $("hwKv").innerHTML = hwHtml || (loading() ? skel(5) : '<div class="empty">אין נתונים</div>');
+  $("hwKv").innerHTML = hwHtml || (loading() ? skel(5) : '<div class="empty">No data</div>');
   const b = h.battery || {};
-  $("hwBattery").innerHTML = b.charge == null ? (loading() ? skel(4) : '<div class="empty">לא נייד</div>') :
-    '<div class="k">טעינה</div><div class="v">' + ltr(num(b.charge) + "%") + "</div>" +
-    '<div class="k">בלאי</div><div class="v">' + ltr(b.wear == null ? "-" : num(b.wear) + "%") + "</div>" +
-    '<div class="k">מחזורי טעינה</div><div class="v">' + ltr(b.cycles == null ? "-" : num(b.cycles)) + "</div>" +
-    '<div class="k">קיבולת מקורית</div><div class="v">' + ltr(bytes(b.design)) + "</div>" +
-    '<div class="k">קיבולת היום</div><div class="v">' + ltr(bytes(b.full)) + "</div>";
-  $("hwRam").innerHTML = tbl(["חריץ", "נפח", "סוג", "מהירות", "יצרן", 'מק"ט'],
+  $("hwBattery").innerHTML = b.charge == null ? (loading() ? skel(4) : '<div class="empty">Not a laptop</div>') :
+    '<div class="k">Charge</div><div class="v">' + ltr(num(b.charge) + "%") + "</div>" +
+    '<div class="k">Wear</div><div class="v">' + ltr(b.wear == null ? "-" : num(b.wear) + "%") + "</div>" +
+    '<div class="k">Charge cycles</div><div class="v">' + ltr(b.cycles == null ? "-" : num(b.cycles)) + "</div>" +
+    '<div class="k">Design capacity</div><div class="v">' + ltr(bytes(b.design)) + "</div>" +
+    '<div class="k">Current capacity</div><div class="v">' + ltr(bytes(b.full)) + "</div>";
+  $("hwRam").innerHTML = tbl(["Slot", "Size", "Type", "Speed", "Vendor", "Part number"],
     (h.ram || []).map(r => [esc(r.slot), ltr(r.size + " GB"), esc(r.type), ltr(r.mhz + " MHz"), esc(r.vendor), ltr(r.part)]));
-  $("hwGpu").innerHTML = tbl(["כרטיס", "דרייבר", "תאריך", "זיכרון", "רזולוציה"],
+  $("hwGpu").innerHTML = tbl(["Card", "Driver", "Date", "Memory", "Resolution"],
     (h.gpus || []).map(g => [esc(g.name), ltr(g.driver), ltr(g.driverDate), ltr(bytes(g.ram)), ltr(g.res)]));
   $("hwDev").innerHTML = (h.problems || []).length
-    ? tbl(["התקן", "מחלקה", "משמעות", "קוד"], h.problems.map(p => [esc(p.name), esc(p.class), esc(p.meaning), chip("amber", p.code)]))
-    : '<div class="chip green">אין התקנים עם קוד שגיאה</div>';
+    ? tbl(["Device", "Class", "Meaning", "Code"], h.problems.map(p => [esc(p.name), esc(p.class), esc(p.meaning), chip("amber", p.code)]))
+    : '<div class="chip green">No devices with an error code</div>';
 }
 function renderCooling() {
   const c = (app.model || {}).cooling || {};
-  $("coSource").textContent = c.available ? "מקור: " + (c.source || "") : "";
+  $("coSource").textContent = c.available ? "Source: " + (c.source || "") : "";
   if (!c.available) {
     $("coSensors").innerHTML = loading() ? skel(3) : "";
     if (loading()) { $("coNote").innerHTML = ""; return; }
-    $("coNote").innerHTML = '<p class="hint" style="margin-top:10px">אין נתוני מאווררים וטמפרטורות. הפעלה: LibreHardwareMonitor מהמקור הרשמי, רץ כמנהל. הכלי לא מוריד ולא מתקין כלום.</p>';
+    $("coNote").innerHTML = '<p class="hint" style="margin-top:10px">No fan or temperature data. Enable: LibreHardwareMonitor from the official source, running as admin. The tool downloads and installs nothing.</p>';
     return;
   }
   $("coNote").innerHTML = "";
@@ -528,49 +528,49 @@ function renderCooling() {
 }
 function renderNetwork() {
   const n = (app.model || {}).network || {};
-  $("nwAdapters").innerHTML = tbl(["מתאם", "תיאור", "מצב", "מהירות", "MAC"],
-    (n.adapters || []).map(a => [esc(a.name), esc(a.desc), a.status === "Up" ? chip("green", "מחובר") : chip("grey", a.status), ltr(a.speed), ltr(a.mac)]));
-  $("nwIps").innerHTML = tbl(["מתאם", "כתובת IP", "שער", "שרתי DNS"],
+  $("nwAdapters").innerHTML = tbl(["Adapter", "Description", "Status", "Speed", "MAC"],
+    (n.adapters || []).map(a => [esc(a.name), esc(a.desc), a.status === "Up" ? chip("green", "Connected") : chip("grey", a.status), ltr(a.speed), ltr(a.mac)]));
+  $("nwIps").innerHTML = tbl(["Adapter", "IP address", "Gateway", "DNS servers"],
     (n.ips || []).map(i => [esc(i.alias), ltr(i.ip), ltr(i.gw), ltr(i.dns)]));
   const w = n.wifi;
   $("nwWifi").innerHTML = w ? [
-    ["רשת", w.ssid], ["פס", w.band], ["ערוץ", w.channel], ["קליטה", w.signal != null ? w.signal + "%" : ""],
-    ["הורדה", w.rx ? w.rx + " Mbps" : ""], ["העלאה", w.tx ? w.tx + " Mbps" : ""], ["אבטחה", w.auth], ["תקן", w.radio]
+    ["Network", w.ssid], ["Band", w.band], ["Channel", w.channel], ["Signal", w.signal != null ? w.signal + "%" : ""],
+    ["Download", w.rx ? w.rx + " Mbps" : ""], ["Upload", w.tx ? w.tx + " Mbps" : ""], ["Security", w.auth], ["Standard", w.radio]
   ].map(x => '<div><div class="k">' + x[0] + '</div><div class="v">' + ltr(x[1] == null || x[1] === "" ? "-" : x[1]) + "</div></div>").join("")
-    : (loading() ? '<div class="empty" style="grid-column:1/-1">קורא נתוני Wi-Fi...</div>' : '<div class="empty">לא מחובר ב-Wi-Fi</div>');
-  if (n.traffic) $("nwTraffic").innerHTML = '<div class="k">מאז אתחול</div><div class="v">הורדה ' + ltr(bytes(n.traffic.rx)) + " · העלאה " + ltr(bytes(n.traffic.tx)) + "</div>";
+    : (loading() ? '<div class="empty" style="grid-column:1/-1">Reading Wi-Fi data...</div>' : '<div class="empty">Not connected to Wi-Fi</div>');
+  if (n.traffic) $("nwTraffic").innerHTML = '<div class="k">Since boot</div><div class="v">Download ' + ltr(bytes(n.traffic.rx)) + " · Upload " + ltr(bytes(n.traffic.tx)) + "</div>";
   renderPath((app.live && app.live.path) || n.checks || []);
   if (n.route) renderRoute(n.route);
 }
 function renderPath(list) {
-  if (!list || !list.length) { $("nwPath").innerHTML = loading() ? skel(3) : '<div class="empty">אין נתונים</div>'; return; }
+  if (!list || !list.length) { $("nwPath").innerHTML = loading() ? skel(3) : '<div class="empty">No data</div>'; return; }
   $("nwPath").innerHTML = list.map((h, i) => {
     const ms = h.ms == null ? null : Number(h.ms);
     const w = ms == null ? 0 : Math.max(4, Math.min(100, 100 - ms));
     return '<div class="hop"><span class="n">' + (i + 1) + '</span>' +
-      '<span class="ms">' + (h.ok === false ? chip("red", "נכשל") : (ms == null || !isFinite(ms) ? "-" : esc(num(ms)) + ' ms')) + '</span>' +
+      '<span class="ms">' + (h.ok === false ? chip("red", "Failed") : (ms == null || !isFinite(ms) ? "-" : esc(num(ms)) + ' ms')) + '</span>' +
       '<span class="ip">' + esc(h.target || h.name) + '</span>' +
       '<span class="b"><i style="width:' + w + '%"></i></span>' +
       '<span style="color:#8b9bb4;font-size:12px;min-width:70px">' + esc(h.name || "") + '</span></div>';
   }).join("");
 }
 function renderRoute(hops) {
-  if (!hops || !hops.length) { $("nwRoute").innerHTML = '<div class="empty">עוד לא נבדק</div>'; return; }
+  if (!hops || !hops.length) { $("nwRoute").innerHTML = '<div class="empty">Not checked yet</div>'; return; }
   $("nwRoute").innerHTML = hops.map((h, i) =>
     '<div class="hop"><span class="n">' + esc(num(h.ttl || i + 1)) + '</span><span class="ms">' + (h.ms == null || !isFinite(Number(h.ms)) ? "*" : esc(num(h.ms)) + ' ms') + '</span><span class="ip">' + esc(h.ip || "*") + '</span></div>').join("");
 }
 function renderApps() {
   const a = (app.model || {}).apps || {};
-  $("apHint").textContent = "מעבד, זיכרון ודיסק" + (a.totals ? " · חיבורי TCP: " + num(a.totals.tcp) + " (פעילים " + num(a.totals.est) + ")" : "");
-  $("apProcs").innerHTML = tbl(["תהליך", "PID", "מעבד", "זיכרון", "דיסק"],
+  $("apHint").textContent = "CPU, memory and disk" + (a.totals ? " · TCP connections: " + num(a.totals.tcp) + " (active " + num(a.totals.est) + ")" : "");
+  $("apProcs").innerHTML = tbl(["Process", "PID", "CPU", "Memory", "Disk"],
     (a.procs || []).map(p => [esc(p.name), ltr(p.pid), ltr(num(p.cpu, 1) + "%"), ltr(num(p.mem) + " MB"), ltr(num(p.disk, 2) + " MB/s")]));
-  $("apConns").innerHTML = tbl(["תהליך", "PID", "חיבורים", "פעילים", "כתובות מרוחקות"],
+  $("apConns").innerHTML = tbl(["Process", "PID", "Connections", "Active", "Remote addresses"],
     (a.conns || []).map(c => [esc(c.name), ltr(c.pid), ltr(c.total), ltr(c.est), '<span class="ltr" style="white-space:normal">' + esc(c.remote) + "</span>"]));
 }
 function renderAbout() {
   const m = app.model || {}, meta = m.meta || {};
-  $("about").innerHTML = [["גרסה", meta.version || "2.0"], ["נבדק לאחרונה", meta.stamp || ""], ["מצב", "קריאה בלבד"],
-    ["דוח", "כפתור 'דוח HTML' פותח דוח מלא בדפדפן"], ["פרטיות", "אין תעבורה יוצאת ואין כתיבה למקומות מערכת"]]
+  $("about").innerHTML = [["Version", meta.version || "2.0"], ["Last scanned", meta.stamp || ""], ["Mode", "Read-only"],
+    ["Report", "The HTML report button opens a full report in the browser"], ["Privacy", "No outbound traffic and no writes to system locations"]]
     .map(r => '<div class="k">' + r[0] + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
 }
 
@@ -579,10 +579,10 @@ function applyLive(live, initial) {
   if (!live) return;
   app.live = live;
   if (live.cpu != null) { $("kCpu").textContent = num(live.cpu) + "%"; push(app.hist.cpu, live.cpu); }
-  if (live.ram != null) { $("kRam").textContent = num(live.ram) + "%"; push(app.hist.ram, live.ram); if (live.ramTotal) $("kRamSub").innerHTML = ltr(bytes(live.ramUsed)) + " מתוך " + ltr(bytes(live.ramTotal)); }
+  if (live.ram != null) { $("kRam").textContent = num(live.ram) + "%"; push(app.hist.ram, live.ram); if (live.ramTotal) $("kRamSub").innerHTML = ltr(bytes(live.ramUsed)) + " of " + ltr(bytes(live.ramTotal)); }
   if (live.disk != null) { $("kDisk").textContent = num(live.disk) + "%"; push(app.hist.disk, live.disk); if (live.diskR != null) $("kDiskSub").innerHTML = ltr(num(live.diskR, 1) + " / " + num(live.diskW, 1) + " MB/s"); }
   if (live.netRx != null) { $("kNet").textContent = num(live.netRx) + " / " + num(live.netTx); push(app.hist.net, (live.netRx || 0) + (live.netTx || 0)); push(app.hist.rx, live.netRx); push(app.hist.tx, live.netTx); }
-  $("stateTxt").textContent = "עדכון " + (live.time || new Date().toLocaleTimeString("he-IL"));
+  $("stateTxt").textContent = "Updated " + (live.time || new Date().toLocaleTimeString("en-GB"));
   $("statePill").className = "pill";
   renderPath(live.path || ((app.model || {}).network || {}).checks || []);
   drawAllCharts();
@@ -598,7 +598,7 @@ function applySearch(q) {
       if (hit) any = true;
     });
     let none = p.querySelector(".nores");
-    if (!any && q) { if (!none) { none = document.createElement("div"); none.className = "card nores"; p.appendChild(none); } none.textContent = 'לא נמצאו תוצאות עבור "' + q + '"'; }
+    if (!any && q) { if (!none) { none = document.createElement("div"); none.className = "card nores"; p.appendChild(none); } none.textContent = 'No results for "' + q + '"'; }
     else if (none) none.remove();
   });
 }
@@ -606,32 +606,32 @@ function applySearch(q) {
 <script>
 /* ---------- mock (standalone preview only) ---------- */
 const MOCK = {
-  meta: { machine: "WS-DEMO01", user: "CONTOSO\\yossi", os: "Windows 11 Pro 23H2", model: "Dell OptiPlex 7010", ram: "32 GB", uptime: "12 ימים 4 שעות", storage: "תקין", isAdmin: true, stamp: "30/12/2026 11:20", version: "2.0" },
+  meta: { machine: "WS-DEMO01", user: "CONTOSO\\yossi", os: "Windows 11 Pro 23H2", model: "Dell OptiPlex 7010", ram: "32 GB", uptime: "12 days 4 hours", storage: "OK", isAdmin: true, stamp: "30/12/2026 11:20", version: "2.0" },
   live: { cpu: 34, ram: 71, ramUsed: 23250000000, ramTotal: 32000000000, disk: 12, diskR: 3.4, diskW: 1.1, netRx: 248, netTx: 39, time: "11:20:04",
-    path: [ { name: "שער", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "10.0.4.10", ok: true, ms: 24 }, { name: "אינטרנט", target: "1.1.1.1:443", ok: true, ms: 38 } ] },
-  errors: ["SMART: נדרשת הרשאת מנהל"],
+    path: [ { name: "Gateway", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "10.0.4.10", ok: true, ms: 24 }, { name: "Internet", target: "1.1.1.1:443", ok: true, ms: 38 } ] },
+  errors: ["SMART: administrator rights required"],
   isAdmin: false,
-  areas: [ { name: "מערכת", level: "green", label: "תקין" }, { name: "אחסון", level: "amber", label: "לבדיקה" }, { name: "חומרה", level: "amber", label: "לבדיקה" }, { name: "קירור", level: "green", label: "תקין" }, { name: "רשת", level: "green", label: "תקין" }, { name: "התקנים", level: "amber", label: "לבדיקה" } ],
+  areas: [ { name: "System", level: "green", label: "OK" }, { name: "Storage", level: "amber", label: "Check" }, { name: "Hardware", level: "amber", label: "Check" }, { name: "Cooling", level: "green", label: "OK" }, { name: "Network", level: "green", label: "OK" }, { name: "Devices", level: "amber", label: "Check" } ],
   findings: [
-    { level: "amber", area: "אחסון", text: "כונן C: מתמלא: 87.2% בשימוש, פנוי 61 GB", plain: "הכונן של Windows מתמלא. כדאי לפנות מקום לפני שהוא ייגמר.", fix: "לפנות קבצים שאין בהם צורך" },
-    { level: "amber", area: "התקנים", text: "USB Serial Port (COM3): לא הותקן דרייבר (28)", plain: "יש התקן מחובר שלא עובד כי חסר לו דרייבר.", fix: "להתקין דרייבר או לנתק את ההתקן" },
-    { level: "amber", area: "חומרה", text: "בלאי סוללה 35% - זמן הסוללה התקצר", plain: "הסוללה נשחקה, זמן העבודה בלי חשמל התקצר.", fix: "להחליף סוללה אם המחשב משמש נייד" },
-    { level: "info", area: "חומרה", text: "יש 2 חריצי זיכרון פנויים מתוך 4", plain: "אפשר להרחיב זיכרון בעתיד.", fix: "" }
+    { level: "amber", area: "Storage", text: "Drive C: is filling up: 87.2% used, 61 GB free", plain: "The Windows drive is filling up. Free some space before it runs out.", fix: "Free up files you no longer need" },
+    { level: "amber", area: "Devices", text: "USB Serial Port (COM3): driver not installed (28)", plain: "A connected device is not working because its driver is missing.", fix: "Install the driver or unplug the device" },
+    { level: "amber", area: "Hardware", text: "Battery wear 35% - battery time is shorter", plain: "The battery has worn down, so working time on battery is shorter.", fix: "Replace the battery if the machine is used on the move" },
+    { level: "info", area: "Hardware", text: "2 of 4 memory slots are free", plain: "Memory can be expanded later.", fix: "" }
   ],
   system: { user: "CONTOSO\\yossi" },
   storage: {
     volumes: [ { letter: "-", hasLetter: false, label: "System", fs: "FAT32", size: 100000000, free: 31000000, usedPct: 69 }, { letter: "-", hasLetter: false, label: "Recovery", fs: "NTFS", size: 973000000, free: 61000000, usedPct: 93.7 }, { letter: "C:", hasLetter: true, label: "Windows", fs: "NTFS", size: 511000000000, free: 65000000000, usedPct: 87.2 }, { letter: "D:", label: "Data", fs: "NTFS", size: 1000200000000, free: 431000000000, usedPct: 56.9 }, { letter: "E:", label: "Backup", fs: "exFAT", size: 2000300000000, free: 24000000000, usedPct: 98.8 } ],
-    disks: [ { name: "Samsung SSD 980 PRO 500GB", media: "SSD", bus: "NVMe", size: 500000000000, health: "תקין", wear: 8, temp: 41, hours: 12040 }, { name: "WDC WD20EZBX", media: "HDD", bus: "SATA", size: 2000000000000, health: "אזהרה", wear: null, temp: 38, hours: 18900 } ],
-    note: "שחיקה וטמפרטורה זמינות בהרצה כמנהל."
+    disks: [ { name: "Samsung SSD 980 PRO 500GB", media: "SSD", bus: "NVMe", size: 500000000000, health: "OK", wear: 8, temp: 41, hours: 12040 }, { name: "WDC WD20EZBX", media: "HDD", bus: "SATA", size: 2000000000000, health: "Warning", wear: null, temp: 38, hours: 18900 } ],
+    note: "Wear and temperature are available when running as admin."
   },
   hardware: {
-    cpu: "13th Gen Intel(R) Core(TM) i7-13700", cores: "16 ליבות / 24 תהליכונים", mhz: 2100,
-    board: "Dell Inc. 0K3XYZ", bios: "Dell Inc. 1.14.2", biosDate: "18/06/2025", ramSlots: "2 בשימוש מתוך 4",
+    cpu: "13th Gen Intel(R) Core(TM) i7-13700", cores: "16 cores / 24 threads", mhz: 2100,
+    board: "Dell Inc. 0K3XYZ", bios: "Dell Inc. 1.14.2", biosDate: "18/06/2025", ramSlots: "2 of 4 in use",
     ram: [ { slot: "DIMM 1", size: 16, type: "DDR5", mhz: 4800, vendor: "Kingston", part: "KF548C38-16" }, { slot: "DIMM 2", size: 16, type: "DDR5", mhz: 4800, vendor: "Kingston", part: "KF548C38-16" } ],
     gpus: [ { name: "Intel UHD Graphics 770", driver: "31.0.101.5333", driverDate: "04/02/2025", ram: 1000000000, res: "1920x1080 @ 60Hz" }, { name: "NVIDIA GeForce RTX 3060", driver: "566.36", driverDate: "05/12/2024", ram: 12000000000, res: "2560x1440 @ 144Hz" } ],
     nics: [ { name: "Ethernet", mac: "A4:BB:6D:11:22:33", up: true, type: "802.3" } ],
     battery: { charge: 92, wear: 35, cycles: 512, design: 68000000, full: 44200000 },
-    problems: [ { name: "USB Serial Port (COM3)", class: "Ports", meaning: "לא הותקן דרייבר (28)", code: 28 } ]
+    problems: [ { name: "USB Serial Port (COM3)", class: "Ports", meaning: "Driver not installed (28)", code: 28 } ]
   },
   cooling: { available: true, source: "LibreHardwareMonitor", sensors: [
     { type: "Temperature", name: "CPU Package", value: 63, unit: "°C" }, { type: "Temperature", name: "Core Max", value: 68, unit: "°C" },
@@ -642,7 +642,7 @@ const MOCK = {
       { name: "Wi-Fi", desc: "Intel(R) Wi-Fi 6E AX211", status: "Up", speed: "866.7 Mbps", mac: "A4-BB-6D-11-22-44" } ],
     ips: [ { alias: "Ethernet", ip: "10.0.4.27", gw: "10.0.4.1", dns: "10.0.4.10, 1.1.1.1" }, { alias: "Wi-Fi", ip: "192.168.1.44", gw: "192.168.1.1", dns: "192.168.1.1" } ],
     wifi: { ssid: "Cohens_5G", band: "5 GHz", channel: 44, signal: 62, rx: 390, tx: 390, auth: "WPA2-Personal", radio: "802.11ac" },
-    checks: [ { name: "שער ברירת מחדל", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "www.microsoft.com", ok: true, ms: 24 }, { name: "אינטרנט", target: "1.1.1.1:443", ok: true, ms: 38 } ],
+    checks: [ { name: "Default gateway", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "www.microsoft.com", ok: true, ms: 24 }, { name: "Internet", target: "1.1.1.1:443", ok: true, ms: 38 } ],
     traffic: { rx: 198000000000, tx: 23300000000 },
     route: [ { ttl: 1, ip: "10.0.4.1", ms: 1 }, { ttl: 2, ip: "192.168.100.1", ms: 4 }, { ttl: 3, ip: "10.255.0.1", ms: 8 }, { ttl: 4, ip: "bzq-109-64-1-2.red.bezeqint.net", ms: 12 }, { ttl: 5, ip: "1.1.1.1", ms: 19 } ]
   },
@@ -664,7 +664,7 @@ function mockTick() {
   l.diskW = Math.max(0, l.diskW + (Math.random() * 1 - .5));
   l.netRx = Math.max(0, Math.round(l.netRx + (Math.random() * 120 - 60)));
   l.netTx = Math.max(0, Math.round(l.netTx + (Math.random() * 30 - 15)));
-  l.time = new Date().toLocaleTimeString("he-IL");
+  l.time = new Date().toLocaleTimeString("en-GB");
   applyLive(l);
 }
 function startMockLive() { for (let i = 0; i < 24; i++) { push(app.hist.cpu, 20 + Math.random() * 30); push(app.hist.ram, 68 + Math.random() * 6); push(app.hist.disk, 6 + Math.random() * 12); push(app.hist.net, 120 + Math.random() * 200); push(app.hist.rx, 150 + Math.random() * 160); push(app.hist.tx, 20 + Math.random() * 30); } drawAllCharts(); }
