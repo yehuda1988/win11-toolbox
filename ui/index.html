@@ -361,7 +361,8 @@ function tbl(heads, rows, cls) {
   for (const r of rows) h += "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>";
   return h + "</tbody></table>";
 }
-function chip(level, text) { return '<span class="chip ' + level + '">' + esc(text == null ? lvlName[level] || level : text) + "</span>"; }
+function chipClass(level) { return ["red", "amber", "green", "grey", "info"].indexOf(String(level)) >= 0 ? String(level) : "grey"; }
+function chip(level, text) { return '<span class="chip ' + chipClass(level) + '">' + esc(text == null ? lvlName[level] || level : text) + "</span>"; }
 function bar(pct) {
   const p = Math.max(0, Math.min(100, Number(pct) || 0));
   const c = p >= 92 ? "red" : p >= 85 ? "amber" : "";
@@ -431,15 +432,16 @@ function renderFindings() {
 function renderSystem() {
   const m = app.model || {}, h = m.hardware || {}, meta = m.meta || {}, sys = m.system || {};
   const rows = [
-    ["מחשב", esc(meta.machine)], ["משתמש", ltr(sys.user || "")], ["מערכת", esc(meta.os || "")],
-    ["דגם", esc(meta.model || "")], ["מעבד", esc(h.cpu || "")], ["זיכרון", esc(meta.ram || "")],
-    ["זמן מאתחול", esc(meta.uptime || "")], ["אחסון", esc(meta.storage || "")]
+    ["מחשב", meta.machine], ["משתמש", sys.user], ["מערכת", meta.os],
+    ["דגם", meta.model], ["מעבד", h.cpu], ["זיכרון", meta.ram],
+    ["זמן מאתחול", meta.uptime], ["אחסון", meta.storage]
   ];
-  $("ovSystem").innerHTML = rows.filter(r => r[1] && r[1] !== "-").map(r => '<div class="k">' + r[0] + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
+  $("ovSystem").innerHTML = rows.filter(r => r[1] != null && r[1] !== "" && r[1] !== "-")
+    .map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
 }
 function renderAreas() {
   const m = app.model || {}, areas = m.areas || [];
-  $("ovAreas").innerHTML = areas.map(a => '<span class="chip ' + a.level + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("");
+  $("ovAreas").innerHTML = areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("");
 }
 function renderStorage() {
   const s = (app.model || {}).storage || {};
@@ -505,7 +507,7 @@ function renderPath(list) {
     const ms = h.ms == null ? null : Number(h.ms);
     const w = ms == null ? 0 : Math.max(4, Math.min(100, 100 - ms));
     return '<div class="hop"><span class="n">' + (i + 1) + '</span>' +
-      '<span class="ms">' + (h.ok === false ? chip("red", "נכשל") : (ms == null ? "-" : ms + ' ms')) + '</span>' +
+      '<span class="ms">' + (h.ok === false ? chip("red", "נכשל") : (ms == null || !isFinite(ms) ? "-" : esc(num(ms)) + ' ms')) + '</span>' +
       '<span class="ip">' + esc(h.target || h.name) + '</span>' +
       '<span class="b"><i style="width:' + w + '%"></i></span>' +
       '<span style="color:#8b9bb4;font-size:12px;min-width:70px">' + esc(h.name || "") + '</span></div>';
@@ -514,7 +516,7 @@ function renderPath(list) {
 function renderRoute(hops) {
   if (!hops || !hops.length) { $("nwRoute").innerHTML = '<div class="empty">עוד לא נבדק</div>'; return; }
   $("nwRoute").innerHTML = hops.map((h, i) =>
-    '<div class="hop"><span class="n">' + (h.ttl || i + 1) + '</span><span class="ms">' + (h.ms == null ? "*" : h.ms + ' ms') + '</span><span class="ip">' + esc(h.ip || "*") + '</span></div>').join("");
+    '<div class="hop"><span class="n">' + esc(num(h.ttl || i + 1)) + '</span><span class="ms">' + (h.ms == null || !isFinite(Number(h.ms)) ? "*" : esc(num(h.ms)) + ' ms') + '</span><span class="ip">' + esc(h.ip || "*") + '</span></div>').join("");
 }
 function renderApps() {
   const a = (app.model || {}).apps || {};
