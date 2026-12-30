@@ -1044,6 +1044,41 @@ function Collect-All {
     $script:Collected = @{ System = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
 }
 
+# איסוף מדורג: כל שלב נאסף בנפרד כדי שהממשק יראה כרטיסים מוכנים תוך כדי,
+# במקום מסך ריק עד סוף האיסוף.
+function Start-Collect {
+    $script:Findings.Clear()
+    $script:Errors.Clear()
+    $script:Data = @{}
+    $script:Collected = @{}
+    $script:Data.Stamp = Get-Date
+}
+
+function Collect-Stage {
+    param([string]$Name)
+
+    if (-not $script:Data.ContainsKey('Stamp') -or $null -eq $script:Data.Stamp) {
+        $script:Findings.Clear()
+        $script:Errors.Clear()
+        $script:Data = @{}
+        $script:Collected = @{}
+    }
+    $t0 = Get-Date
+    switch ([string]$Name) {
+        'system'   { $script:Data.System   = Collect-System;   $script:Collected.System   = $true }
+        'storage'  { $script:Data.Storage  = Collect-Storage;  $script:Collected.Storage  = $true }
+        'hardware' { $script:Data.Hardware = Collect-Hardware; $script:Collected.Hardware = $true }
+        'cooling'  { $script:Data.Cooling  = Collect-Cooling;  $script:Collected.Cooling  = $true }
+        'network'  { $script:Data.Network  = Collect-Network;  $script:Collected.Network  = $true }
+        'apps'     { $script:Data.Apps     = Collect-Apps;     $script:Collected.Apps     = $true }
+        default    { }
+    }
+    $script:Data.Stamp = Get-Date
+    $ms = [int]((Get-Date) - $t0).TotalMilliseconds
+    Write-Log ('stage ' + $Name + ' took ' + $ms + ' ms')
+    return $ms
+}
+
 # ============================================================
 #  מודל JSON לממשק
 # ============================================================
@@ -1078,6 +1113,7 @@ function Get-MachineModel {
 }
 
 function Build-ModelJson {
+    param([switch]$Ready)
     $d = $script:Data
     $sys = $d.System
     $sto = $d.Storage
@@ -1110,6 +1146,8 @@ function Build-ModelJson {
         $meta.storage = $worst
     }
     $model.meta = $meta
+    $model.ready = [bool]$Ready
+    $model.stages = @($script:Collected.Keys)
     $model.areas = @(Get-AreaStatus)
 
     $findings = @()
