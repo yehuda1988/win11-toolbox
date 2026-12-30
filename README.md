@@ -1,5 +1,24 @@
 # ערכת כלים ל-Windows 11 - קריאה בלבד
 
+## הורדה והרצה
+
+שתי דרכים, אותה תוכנה:
+
+1. **גרסה ניידת (מומלצת)** - `Win11Toolbox-2.0-portable.zip` מדף ה-[Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest). מחלצים לתיקייה ומריצים `Win11Toolbox.exe`. בתיקייה: `ui/index.html`, `lib/` (רכיבי WebView2 של מיקרוסופט) ו-`Reports/` (נוצר בהרצה). ה-EXE טוען את הקבצים שלידו ולא כותב דבר לתיקיית המשתמש.
+2. **קובץ בודד** - `Win11Toolbox.exe` מהריפו. הכל ארוז בפנים, כולל הממשק והסקריפט.
+
+אם Windows Defender חוסם את ה-EXE (זיהוי שגוי מוכר בגרסה הלא חתומה): מריצים `Start.bat`, שמריץ את `Win11Toolbox.ps1` ישירות בלי EXE. הכלי עובד זהה.
+
+## Download
+
+Two equivalent ways to run it:
+
+1. **Portable build (recommended)** - `Win11Toolbox-2.0-portable.zip` from [Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest): extract and run `Win11Toolbox.exe`. The UI, the Microsoft WebView2 components and the report folder live next to the exe, and the launcher writes nothing into the user profile.
+2. **Single file** - `Win11Toolbox.exe` from the repo: everything embedded.
+
+If Windows Defender blocks the exe (a known false positive on the unsigned build), run `Start.bat`, which runs `Win11Toolbox.ps1` directly without the exe.
+
+
 גרסה 2.0. ממשק כהה מודרני עם כרטיסים וגרפים חיים, חיפוש, מסך הגדרות, בדיקת ניתוב לייב, תעבורת רשת בזמן אמת ומצב Wi-Fi.
 הכלי קורא נתונים בלבד: לא משנה הגדרות, לא מוחק, לא מתקין, לא מוריד ולא שולח מידע לשום מקום.
 
@@ -94,16 +113,3 @@ sample-report.html דוח לדוגמה
 
 הקוד בנוי כך שאפשר להוסיף פעולות בשלב הבא (סיום תהליך, ניקוי, ניטרול פריט אתחול).
 כל פעולה חייבת לעבור דרך \`Invoke-ConfirmedAction\`, שמבקש אישור מפורש מהמשתמש לפני שהיא רצה ומתעד אותה בלוג.
-
-
-## Code signing policy / מדיניות חתימת קוד
-
-Free code signing provided by SignPath.io, certificate by SignPath Foundation.
-
-- Committers and reviewers: [yehuda1988](https://github.com/yehuda1988)
-- Approvers: [yehuda1988](https://github.com/yehuda1988)
-- Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-- License: MIT, see [LICENSE](LICENSE).
-
-חתימת קוד (Code signing) ניתנת בחינם על ידי SignPath.io, עם תעודה של SignPath Foundation.
-התוכנית לא שולחת מידע לשום מערכת ברשת אלא אם המשתמש ביקש זאת במפורש.
