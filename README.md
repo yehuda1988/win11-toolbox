@@ -5,25 +5,25 @@
 
 ## הדרך הכי פשוטה: קובץ EXE אחד
 
-`Win11Toolbox.exe` - קובץ בודד, דאבל-קליק, בלי התקנה ובלי קבצים לידו.
+\`Win11Toolbox.exe\` - קובץ בודד, דאבל-קליק, בלי התקנה ובלי קבצים לידו.
 
 - הממשק הוא דף HTML פנימי שרץ בתוך WebView2 (מובנה ב-Windows 11). שום דבר לא נטען מהאינטרנט.
 - אם אין WebView2 במחשב, הכלי עובר אוטומטית לממשק הקודם (WinForms) וממשיך לעבוד.
 - אם Windows מציג אזהרת SmartScreen: "מידע נוסף" ואז "הפעל בכל זאת". הקובץ לא חתום.
-- דוח HTML בלי ממשק: `Win11Toolbox.exe /report`.
-- דוחות ולוג נשמרים ב-`%LOCALAPPDATA%\Win11Toolbox\`.
+- דוח HTML בלי ממשק: \`Win11Toolbox.exe /report\`.
+- דוחות ולוג נשמרים ב-\`%LOCALAPPDATA%\Win11Toolbox\\\`.
 
 ## הרצה מהסקריפט (חלופה)
 
 1. מחלצים את כל הקבצים לאותה תיקייה.
-2. דאבל-קליק על `Start.bat` (ממשק WinForms הישן).
-3. רוצים רק דוח? `Start-CLI.bat` מייצר דוח HTML ופותח אותו בדפדפן, בלי ממשק.
+2. דאבל-קליק על \`Start.bat\` (ממשק WinForms הישן).
+3. רוצים רק דוח? \`Start-CLI.bat\` מייצר דוח HTML ופותח אותו בדפדפן, בלי ממשק.
 
 ## הורדה עם git
 
-```
+\`\`\`
 git clone https://github.com/yehuda1988/win11-toolbox.git
-```
+\`\`\`
 
 ## מה חדש ב-2.0
 
@@ -31,7 +31,7 @@ git clone https://github.com/yehuda1988/win11-toolbox.git
 - **חיפוש**: תיבת חיפוש למעלה מסננת את מה שמוצג - ממצאים, כוננים, התקנים, מתאמים, תהליכים וטבלאות. מה שלא תואם מסתתר.
 - **הגדרות**: עדכון חי (דלוק/כבוי), קצב דגימה (1/2/5 שניות), תצוגה צפופה, הסתרת מידע כללי, ומסך אודות.
 - **רשת - מסלול חי**: שער, DNS ואינטרנט נדגמים כל שתי שניות ומוצגים כמסלול עם זמני תגובה.
-- **רשת - מסלול מלא (tracert)**: כפתור שמריץ `tracert` ומציג את כל הנתבים עד היעד.
+- **רשת - מסלול מלא (tracert)**: כפתור שמריץ \`tracert\` ומציג את כל הנתבים עד היעד.
 - **רשת - תעבורת רשת בזמן אמת**: גרף הורדה/העלאה לפי קצב (KB/s) לאורך זמן, ולא רק מונה מצטבר.
 - **רשת - Wi-Fi**: SSID, BSSID, פס (2.4/5/6 GHz), ערוץ, עוצמת קליטה, מהירות קישור, אבטחה ותקן.
 
@@ -54,8 +54,8 @@ git clone https://github.com/yehuda1988/win11-toolbox.git
 ## קירור ומאווררים (אופציונלי)
 
 1. מורידים את LibreHardwareMonitor מהמקור הרשמי בלבד:
-   https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases
-   הקובץ `LibreHardwareMonitor.zip`.
+ https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases
+ הקובץ \`LibreHardwareMonitor.zip\`.
 2. מריצים אותו כמנהל ומשאירים אותו פתוח.
 3. אם יש בתפריט Options אפשרות WMI Provider, מפעילים אותה.
 4. מריצים שוב את הערכה. הכלי עצמו לא מוריד ולא מתקין כלום.
@@ -64,33 +64,46 @@ git clone https://github.com/yehuda1988/win11-toolbox.git
 
 ## דוח HTML
 
-- כפתור "דוח HTML" בממשק, `Win11Toolbox.exe /report`, או `Start-CLI.bat`.
+- כפתור "דוח HTML" בממשק, \`Win11Toolbox.exe /report\`, או \`Start-CLI.bat\`.
 - הדוח נשמר ונפתח בדפדפן. אפשר להדפיס או לשלוח למישהו.
 - הדוח כולל שורה תחתונה עם כל הממצאים, ואחריה כל הנתונים.
-- `sample-report.html` הוא דוח לדוגמה עם נתוני דמה, רק כדי לראות איך זה נראה.
+- \`sample-report.html\` הוא דוח לדוגמה עם נתוני דמה, רק כדי לראות איך זה נראה.
 
 ## קבצים
 
-```
-Win11Toolbox.exe     הקובץ המוכן להרצה (הממשק והסקריפט ארוזים בפנים)
-Win11Toolbox.ps1     כל הקוד
-ui/index.html        הממשק החדש (ארוז בתוך ה-EXE, למי שרוצה לראות או לשנות)
-Start.bat            הפעלה עם ממשק WinForms מהסקריפט
-Start-CLI.bat        הפעלה בלי ממשק, דוח בלבד
-README.md            הקובץ הזה
-sample-report.html   דוח לדוגמה
-```
+\`\`\`
+Win11Toolbox.exe הקובץ המוכן להרצה (הממשק והסקריפט ארוזים בפנים)
+Win11Toolbox.ps1 כל הקוד
+ui/index.html הממשק החדש (ארוז בתוך ה-EXE, למי שרוצה לראות או לשנות)
+Start.bat הפעלה עם ממשק WinForms מהסקריפט
+Start-CLI.bat הפעלה בלי ממשק, דוח בלבד
+README.md הקובץ הזה
+sample-report.html דוח לדוגמה
+\`\`\`
 
 ## מגבלות
 
 - אין פעולות: לא מסיים תהליכים, לא מוחק קבצים, לא מנטרל פריטי אתחול. הכלי קריאה בלבד.
 - נפח תעבורה לפי תהליך דורש כלי מדידה נפרד (ETW). מוצג מספר חיבורים לכל תהליך, לא נפח.
 - תעבורת הרשת החיה היא קצב כולל של כל המתאמים יחד, לא לפי תהליך.
-- tracert רץ עם `-d` (בלי DNS לאחור) ועד 12 נתבים, כדי לא לעכב את הממשק.
+- tracert רץ עם \`-d\` (בלי DNS לאחור) ועד 12 נתבים, כדי לא לעכב את הממשק.
 - מהירות מאווררים תלויה בחומרה ובחיישנים שחושפים אותה. במחשבים רבים אין חיישן מאוורר זמין.
 - הסריקה הראשונה לוקחת כמה שניות, אבל החלון והממשק עולים מיד: כל כרטיס מציג שלד טעינה ומתמלא כשהשלב שלו מסתיים (מערכת, אחסון, חומרה, קירור, רשת, יישומים).
 
 ## הרחבה בהמשך
 
 הקוד בנוי כך שאפשר להוסיף פעולות בשלב הבא (סיום תהליך, ניקוי, ניטרול פריט אתחול).
-כל פעולה חייבת לעבור דרך `Invoke-ConfirmedAction`, שמבקש אישור מפורש מהמשתמש לפני שהיא רצה ומתעד אותה בלוג.
+כל פעולה חייבת לעבור דרך \`Invoke-ConfirmedAction\`, שמבקש אישור מפורש מהמשתמש לפני שהיא רצה ומתעד אותה בלוג.
+
+
+## Code signing policy / מדיניות חתימת קוד
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- Committers and reviewers: [yehuda1988](https://github.com/yehuda1988)
+- Approvers: [yehuda1988](https://github.com/yehuda1988)
+- Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- License: MIT, see [LICENSE](LICENSE).
+
+חתימת קוד (Code signing) ניתנת בחינם על ידי SignPath.io, עם תעודה של SignPath Foundation.
+התוכנית לא שולחת מידע לשום מערכת ברשת אלא אם המשתמש ביקש זאת במפורש.
