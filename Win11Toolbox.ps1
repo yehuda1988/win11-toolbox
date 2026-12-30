@@ -28,7 +28,7 @@ $script:AppTitle     = 'Windows 11 Toolbox'
 # Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
 # report and the release tag cannot drift apart. The literal below is the fallback for a
 # source run through Start.bat, and CI keeps it equal to version.txt.
-$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.6' }
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.7' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
