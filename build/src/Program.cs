@@ -406,7 +406,11 @@ namespace Win11Toolbox
         public void Enqueue(string ps, Action<string> onResult)
         {
             if (!running) { return; }
-            if (queue.Count > 12) { return; }
+            if (queue.Count > 12)
+            {
+                Log("job dropped, queue full: " + (ps.Length > 60 ? ps.Substring(0, 60) : ps));
+                return;
+            }
             try
             {
                 queue.Add(delegate (Runspace rs)
