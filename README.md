@@ -5,7 +5,7 @@
 שתי דרכים, אותה תוכנה:
 
 1. **גרסה ניידת (מומלצת)** - `Win11Toolbox-2.0-portable.zip` מדף ה-[Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest). מחלצים לתיקייה ומריצים `Win11Toolbox.exe`. בתיקייה: `ui/index.html`, `lib/` (רכיבי WebView2 של מיקרוסופט) ו-`Reports/` (נוצר בהרצה). ה-EXE טוען את הקבצים שלידו ולא כותב דבר לתיקיית המשתמש.
-2. **קובץ בודד** - `Win11Toolbox.exe` מהריפו. הכל ארוז בפנים, כולל הממשק והסקריפט.
+2. **קובץ בודד** - `Win11Toolbox.exe` מדף ה-[Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest). הכל ארוז בפנים, כולל הממשק והסקריפט. (הריפו מכיל את הקוד והמקורות; קובצי ההרצה נמצאים ב-Releases.)
 
 אם Windows Defender חוסם את ה-EXE (זיהוי שגוי מוכר בגרסה הלא חתומה): מריצים `Start.bat`, שמריץ את `Win11Toolbox.ps1` ישירות בלי EXE. הכלי עובד זהה.
 
@@ -14,7 +14,7 @@
 Two equivalent ways to run it:
 
 1. **Portable build (recommended)** - `Win11Toolbox-2.0-portable.zip` from [Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest): extract and run `Win11Toolbox.exe`. The UI, the Microsoft WebView2 components and the report folder live next to the exe, and the launcher writes nothing into the user profile.
-2. **Single file** - `Win11Toolbox.exe` from the repo: everything embedded.
+2. **Single file** - `Win11Toolbox.exe` from [Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest): everything embedded. (The repo holds the code and sources; runnable binaries live in Releases.)
 
 If Windows Defender blocks the exe (a known false positive on the unsigned build), run `Start.bat`, which runs `Win11Toolbox.ps1` directly without the exe.
 
@@ -91,7 +91,7 @@ git clone https://github.com/yehuda1988/win11-toolbox.git
 ## קבצים
 
 \`\`\`
-Win11Toolbox.exe הקובץ המוכן להרצה (הממשק והסקריפט ארוזים בפנים)
+Win11Toolbox.exe הקובץ המוכן להרצה - בהורדה מדף ה-Releases (הממשק והסקריפט ארוזים בפנים)
 Win11Toolbox.ps1 כל הקוד
 ui/index.html הממשק החדש (ארוז בתוך ה-EXE, למי שרוצה לראות או לשנות)
 Start.bat הפעלה עם ממשק WinForms מהסקריפט
