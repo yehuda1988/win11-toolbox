@@ -36,6 +36,14 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File tests/wifi-parse.tests.ps1
 
+      - name: Undefined command check
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/undefined-commands.tests.ps1
+
+      - name: Version consistency
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/version.tests.ps1
+
   build:
     needs: checks
     runs-on: windows-latest
@@ -68,6 +76,15 @@ jobs:
         with:
           name: Win11Toolbox
           path: out
+
+      - name: Check the tag matches version.txt
+        run: |
+          V=$(tr -d '[:space:]' < version.txt)
+          if [ "v$V" != "${{ inputs.release_tag }}" ]; then
+            echo "The tag ${{ inputs.release_tag }} does not match version.txt ($V)."
+            echo "Bump version.txt and the script fallback first, or use the tag v$V."
+            exit 1
+          fi
 
       - name: Hash and release notes
         run: |
