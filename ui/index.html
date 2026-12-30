@@ -146,8 +146,13 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
 .sw i{position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#8b9bb4;transition:.15s}
 .sw.on{background:#1d4ed8} .sw.on i{background:#fff; inset-inline-start:23px}
 .empty{color:var(--dim); text-align:center; padding:14px}
-.loading{position:fixed;inset:0;display:grid;place-items:center;background:rgba(13,17,23,.92);z-index:50;font-size:15px;color:var(--muted)}
-.loading.hide{display:none}
+.banner{display:none;margin:0 0 12px;padding:9px 12px;border:1px solid #3a4a5f;border-radius:10px;background:#16202c;color:#c7d3e2;font-size:12.5px}
+.banner.show{display:block}
+.banner.bad{border-color:#7f3a3a;background:#2a1717;color:#f0c9c9}
+.skel{display:flex;flex-direction:column;gap:8px;padding:4px 0}
+.skel i{display:block;height:13px;border-radius:6px;background:linear-gradient(90deg,#1b2634 25%,#233042 37%,#1b2634 63%);background-size:400% 100%;animation:sk 1.4s ease infinite}
+.skel i:nth-child(2){width:82%} .skel i:nth-child(3){width:64%} .skel i:nth-child(4){width:74%}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (max-width:900px){
   .shell{grid-template-columns:1fr}
   .nav{display:flex; overflow-x:auto; border-inline-start:0; border-bottom:1px solid var(--line); padding:6px}
@@ -186,6 +191,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
     </nav>
     <main class="main" id="main">
 
+      <div class="banner" id="banner"></div>
       <section class="page on" id="page-overview">
         <div class="grid k4">
           <div class="card stat"><div class="cap">עומס מעבד</div><div class="val" id="kCpu">-</div><canvas class="spark" id="spCpu"></canvas></div>
@@ -263,13 +269,13 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
     </main>
   </div>
 </div>
-<div class="loading" id="loading">סורק את המחשב, זה לוקח כמה שניות...</div>
+
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lvlName = { red: "דחוף", amber: "לבדיקה", green: "תקין", info: "מידע" };
-const app = { model: null, live: null, hist: { cpu: [], ram: [], disk: [], net: [], rx: [], tx: [] }, settings: { live: true, rate: 2000, compact: false, hideInfo: true }, timer: null, bridge: null };
+const app = { model: null, ready: false, live: null, hist: { cpu: [], ram: [], disk: [], net: [], rx: [], tx: [] }, settings: { live: true, rate: 2000, compact: false, hideInfo: true }, timer: null, bridge: null };
 
 /* ---------- bridge ---------- */
 function bridgeSend(msg) { if (app.bridge) { try { app.bridge.postMessage(msg); } catch (e) {} } }
@@ -280,28 +286,30 @@ window.addEventListener("DOMContentLoaded", () => {
       const m = e.data || {};
       if (m.type === "data") {
         if (!m.model) { showDataProblem(); return; }
-        app.model = m.model; $("loading").classList.add("hide"); clearTimeout(app.bootTimer); renderAll();
+        app.model = m.model; app.ready = !!m.model.ready;
+        if (app.ready) { clearTimeout(app.bootTimer); banner(""); $("statePill").className = "pill"; }
+        renderAll();
       }
       else if (m.type === "live") { applyLive(m.live); }
       else if (m.type === "route") { renderRoute(m.route || []); }
       else if (m.type === "busy") { $("stateTxt").textContent = m.text || "עובד..."; }
       else if (m.type === "error") { $("stateTxt").textContent = m.text || "שגיאה"; $("statePill").className = "pill bad"; }
     });
-    app.bootTimer = setTimeout(showDataProblem, 25000);
+    app.bootTimer = setTimeout(showDataProblem, 45000);
   } else {
-    app.model = MOCK; $("loading").classList.add("hide"); renderAll(); startMockLive();
+    app.model = MOCK; app.ready = true; renderAll(); startMockLive();
   }
   initUI();
 });
 
 function showDataProblem() {
   clearTimeout(app.bootTimer);
-  const el = $("loading");
-  if (!el || el.classList.contains("hide")) { return; }
-  el.innerHTML = '<div style="text-align:center;max-width:420px;line-height:1.7">' +
-    '<div style="font-size:17px;color:#e6edf7;margin-bottom:8px">האיסוף לא הסתיים</div>' +
-    '<div style="color:#8b9bb4;font-size:13px">אפשר ללחוץ "עדכון" שוב, או להריץ את Start-CLI.bat כדי לקבל דוח HTML.</div></div>';
-  $("stateTxt").textContent = "האיסוף לא הסתיים";
+  if (app.ready || (app.model && app.model.meta)) {
+    banner("האיסוף עדיין רץ ברקע. אפשר ללחוץ \"עדכון\" שוב.", false);
+    return;
+  }
+  banner("האיסוף לא התחיל. אפשר ללחוץ \"עדכון\", או להריץ Start-CLI.bat לדוח HTML.", true);
+  $("stateTxt").textContent = "האיסוף לא התחיל";
   $("statePill").className = "pill bad";
 }
 
@@ -354,9 +362,16 @@ function bytes(n) {
 }
 function num(n, d) { if (n == null || n === "") return "-"; const v = Number(n); return isFinite(v) ? v.toLocaleString("he-IL", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }) : "-"; }
 function ltr(s) { return '<span class="ltr">' + esc(s) + "</span>"; }
+function loading() { return !app.ready; }
+function skel(n) { return '<div class="skel">' + new Array(n || 3).fill("<i></i>").join("") + "</div>"; }
+function banner(text, bad) {
+  const b = $("banner"); if (!b) return;
+  if (!text) { b.className = "banner"; b.textContent = ""; return; }
+  b.className = "banner show" + (bad ? " bad" : ""); b.textContent = text;
+}
 function auto(v) { if (v == null) return "-"; const t = String(v); return /[\u0590-\u05FF]/.test(t) ? esc(t) : ltr(t); }
 function tbl(heads, rows, cls) {
-  if (!rows || !rows.length) return '<div class="empty">אין נתונים להצגה</div>';
+  if (!rows || !rows.length) return loading() ? skel(3) : '<div class="empty">אין נתונים להצגה</div>';
   let h = '<table class="' + (cls || "") + '"><thead><tr>' + heads.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>";
   for (const r of rows) h += "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>";
   return h + "</tbody></table>";
@@ -424,7 +439,7 @@ function renderAll() {
 }
 function renderFindings() {
   const m = app.model || {}, fs = (m.findings || []).filter(f => !(app.settings.hideInfo && f.level === "info"));
-  if (!fs.length) { $("ovFindings").innerHTML = '<div class="chip green">לא נמצאו בעיות</div>'; return; }
+  if (!fs.length) { $("ovFindings").innerHTML = loading() ? skel(3) : '<div class="chip green">לא נמצאו בעיות</div>'; return; }
   $("ovFindings").innerHTML = fs.map(f =>
     '<div class="finding"><div>' + chip(f.level) + '</div><div class="txt"><b>' + esc(f.area) + ":</b> " + esc(f.text) +
     (f.plain ? '<span class="why">' + esc(f.plain) + "</span>" : "") + "</div></div>").join("");
@@ -436,12 +451,14 @@ function renderSystem() {
     ["דגם", meta.model], ["מעבד", h.cpu], ["זיכרון", meta.ram],
     ["זמן מאתחול", meta.uptime], ["אחסון", meta.storage]
   ];
-  $("ovSystem").innerHTML = rows.filter(r => r[1] != null && r[1] !== "" && r[1] !== "-")
+  const sysHtml = rows.filter(r => r[1] != null && r[1] !== "" && r[1] !== "-")
     .map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
+  $("ovSystem").innerHTML = sysHtml || (loading() ? skel(5) : '<div class="empty">אין נתונים</div>');
 }
 function renderAreas() {
   const m = app.model || {}, areas = m.areas || [];
-  $("ovAreas").innerHTML = areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("");
+  $("ovAreas").innerHTML = areas.length ? areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("")
+    : (loading() ? skel(1) : '<div class="empty">אין נתונים</div>');
 }
 function renderStorage() {
   const s = (app.model || {}).storage || {};
@@ -457,9 +474,10 @@ function renderHardware() {
   const h = (app.model || {}).hardware || {};
   const kv = [["מעבד", h.cpu], ["ליבות / תהליכונים", h.cores], ["מהירות", h.mhz ? h.mhz + " MHz" : ""],
     ["לוח אם", h.board], ["BIOS", h.bios], ["תאריך BIOS", h.biosDate], ["חריצי זיכרון", h.ramSlots]];
-  $("hwKv").innerHTML = kv.filter(r => r[1]).map(r => '<div class="k">' + r[0] + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
+  const hwHtml = kv.filter(r => r[1]).map(r => '<div class="k">' + esc(r[0]) + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
+  $("hwKv").innerHTML = hwHtml || (loading() ? skel(5) : '<div class="empty">אין נתונים</div>');
   const b = h.battery || {};
-  $("hwBattery").innerHTML = b.charge == null ? '<div class="empty">לא נייד</div>' :
+  $("hwBattery").innerHTML = b.charge == null ? (loading() ? skel(4) : '<div class="empty">לא נייד</div>') :
     '<div class="k">טעינה</div><div class="v">' + ltr(num(b.charge) + "%") + "</div>" +
     '<div class="k">בלאי</div><div class="v">' + ltr(b.wear == null ? "-" : num(b.wear) + "%") + "</div>" +
     '<div class="k">מחזורי טעינה</div><div class="v">' + ltr(b.cycles == null ? "-" : num(b.cycles)) + "</div>" +
@@ -477,7 +495,8 @@ function renderCooling() {
   const c = (app.model || {}).cooling || {};
   $("coSource").textContent = c.available ? "מקור: " + (c.source || "") : "";
   if (!c.available) {
-    $("coSensors").innerHTML = "";
+    $("coSensors").innerHTML = loading() ? skel(3) : "";
+    if (loading()) { $("coNote").innerHTML = ""; return; }
     $("coNote").innerHTML = '<p class="hint" style="margin-top:10px">אין נתוני מאווררים וטמפרטורות. הפעלה: LibreHardwareMonitor מהמקור הרשמי, רץ כמנהל. הכלי לא מוריד ולא מתקין כלום.</p>';
     return;
   }
@@ -496,13 +515,13 @@ function renderNetwork() {
     ["רשת", w.ssid], ["פס", w.band], ["ערוץ", w.channel], ["קליטה", w.signal != null ? w.signal + "%" : ""],
     ["הורדה", w.rx ? w.rx + " Mbps" : ""], ["העלאה", w.tx ? w.tx + " Mbps" : ""], ["אבטחה", w.auth], ["תקן", w.radio]
   ].map(x => '<div><div class="k">' + x[0] + '</div><div class="v">' + ltr(x[1] == null || x[1] === "" ? "-" : x[1]) + "</div></div>").join("")
-    : '<div class="empty">לא מחובר ב-Wi-Fi</div>';
+    : (loading() ? '<div class="empty" style="grid-column:1/-1">קורא נתוני Wi-Fi...</div>' : '<div class="empty">לא מחובר ב-Wi-Fi</div>');
   if (n.traffic) $("nwTraffic").innerHTML = '<div class="k">מאז אתחול</div><div class="v">הורדה ' + ltr(bytes(n.traffic.rx)) + " · העלאה " + ltr(bytes(n.traffic.tx)) + "</div>";
   renderPath((app.live && app.live.path) || n.checks || []);
   if (n.route) renderRoute(n.route);
 }
 function renderPath(list) {
-  if (!list || !list.length) { $("nwPath").innerHTML = '<div class="empty">אין נתונים</div>'; return; }
+  if (!list || !list.length) { $("nwPath").innerHTML = loading() ? skel(3) : '<div class="empty">אין נתונים</div>'; return; }
   $("nwPath").innerHTML = list.map((h, i) => {
     const ms = h.ms == null ? null : Number(h.ms);
     const w = ms == null ? 0 : Math.max(4, Math.min(100, 100 - ms));
