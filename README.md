@@ -113,3 +113,16 @@ sample-report.html דוח לדוגמה
 
 הקוד בנוי כך שאפשר להוסיף פעולות בשלב הבא (סיום תהליך, ניקוי, ניטרול פריט אתחול).
 כל פעולה חייבת לעבור דרך \`Invoke-ConfirmedAction\`, שמבקש אישור מפורש מהמשתמש לפני שהיא רצה ומתעד אותה בלוג.
+
+
+## Code signing policy / מדיניות חתימת קוד
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- Committers and reviewers: [yehuda1988](https://github.com/yehuda1988)
+- Approvers: [yehuda1988](https://github.com/yehuda1988)
+- Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- License: MIT, see [LICENSE](LICENSE).
+
+חתימת קוד (Code signing) ניתנת בחינם על ידי SignPath.io, עם תעודה של SignPath Foundation.
+התוכנית לא שולחת מידע לשום מערכת ברשת אלא אם המשתמש ביקש זאת במפורש.
