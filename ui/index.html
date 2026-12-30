@@ -37,7 +37,7 @@ body{
   background:#0f1620; color:var(--ink); font-size:13.5px; outline:none;
 }
 .search input:focus{border-color:var(--accent)}
-.search .ico{position:absolute; inset-inline-start:10px; top:8px; color:var(--dim); font-size:14px}
+.search .ico{position:absolute; inset-inline-start:11px; top:0; height:100%; display:flex; align-items:center; color:var(--dim)}
 .tools{display:flex; align-items:center; gap:8px; flex:0 0 auto}
 .btn{
   border:1px solid var(--line); background:var(--card); color:var(--ink);
@@ -170,7 +170,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
       <div class="logo">W11</div>
       <div><b>Toolbox</b><br><span id="mach">Loading...</span></div>
     </div>
-    <div class="search"><span class="ico">&#9906;</span><input id="q" placeholder="Search: drive, battery, DNS, process..."></div>
+    <div class="search"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path></svg></span><input id="q" placeholder="Search: drive, battery, DNS, process..."></div>
     <div class="tools">
       <span class="pill" id="statePill"><span class="dot"></span><span id="stateTxt">Loading data</span></span>
       <button class="btn" id="btnLive">Stop live</button>
