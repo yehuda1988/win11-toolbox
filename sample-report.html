@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
-<html lang="he" dir="rtl">
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>דוח מצב מחשב - WS-DEMO01</title>
+<title>Computer status report - WS-DEMO01</title>
 <style>
 :root {
   --bg: #f4f5f7;
@@ -24,7 +24,7 @@ body {
   font-family: "Segoe UI", Arial, sans-serif;
   font-size: 15px;
   line-height: 1.55;
-  direction: rtl;
+  direction: ltr;
 }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 60px; }
 header.top {
@@ -83,7 +83,7 @@ section > h2 .num {
 .kpi-sub { color: var(--muted); font-size: 12px; }
 .tw { overflow-x: auto; margin: 10px 0 4px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: #f7f9fb; color: #475467; font-weight: 600; font-size: 13px; white-space: nowrap; }
 tbody tr:nth-child(even) { background: #fcfcfd; }
 td.empty { color: var(--muted); text-align: center; }
@@ -106,14 +106,14 @@ td.empty { color: var(--muted); text-align: center; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .callout {
   border: 1px solid var(--line);
-  border-right: 5px solid var(--blue);
+  border-left: 5px solid var(--blue);
   background: #f8fbff;
   border-radius: 10px;
   padding: 12px 14px;
   margin: 12px 0 0;
   font-size: 14px;
 }
-.callout.warn { border-right-color: var(--amber); background: #fffbf0; }
+.callout.warn { border-left-color: var(--amber); background: #fffbf0; }
 .callout a { color: var(--blue); }
 .clean {
   border: 1px solid #abefc6;
@@ -132,596 +132,335 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
 </head>
 <body><div class="wrap">
 <header class="top">
-<h1>דוח מצב מחשב</h1>
-<div class="meta">WS-DEMO01 | 29/12/2026 20:33</div>
+<h1>Computer status report</h1>
+<div class="meta">WS-DEMO01 | </div>
 <div class="badges">
-<span class="badge">משתמש: yossi</span>
-<span class="badge">Windows Microsoft Windows 11 Pro</span>
-<span class="badge">רץ כמנהל</span>
-<span class="badge">קריאה בלבד</span>
+<span class="badge">User: yossi</span>
+<span class="badge">Windows </span>
+<span class="badge">no admin rights</span>
+<span class="badge">read-only</span>
 </div>
 </header>
 <section>
-<h2><span class="num">1</span> שורה תחתונה</h2>
-<p class="sub">הדברים שדורשים תשומת לב, מהחמור לקל. כל השאר תקין.</p>
+<h2><span class="num">1</span> Bottom line</h2>
+<p class="sub">Things that need attention, most severe first. Everything else is fine.</p>
 <div class="tw"><table>
 <thead><tr>
-<th>דחיפות</th>
-<th>נושא</th>
-<th>ממצא</th>
+<th>Severity</th>
+<th>Area</th>
+<th>Finding</th>
 </tr></thead><tbody>
 <tr>
-<td><span class="chip red">דחוף</span></td>
-<td>אחסון</td>
-<td>כונן E: כמעט מלא: 98.8% בשימוש, פנוי 22 GB</td>
+<td><span class="chip amber">Check</span></td>
+<td>Storage</td>
+<td>Drive C: is filling up: 87.2% used, 65 GB free</td>
 </tr>
 <tr>
-<td><span class="chip red">דחוף</span></td>
-<td>אחסון</td>
-<td>דיסק WDC WD20EZBX-00AYRA0 מדווח על מצב Warning (OK)</td>
-</tr>
-<tr>
-<td><span class="chip amber">לבדיקה</span></td>
-<td>אחסון</td>
-<td>כונן C: מתמלא: 87.2% בשימוש, פנוי 61 GB</td>
-</tr>
-<tr>
-<td><span class="chip amber">לבדיקה</span></td>
-<td>התקנים</td>
-<td>USB Serial Port (COM3): לא הותקן דרייבר (28)</td>
-</tr>
-<tr>
-<td><span class="chip amber">לבדיקה</span></td>
-<td>חומרה</td>
-<td>בלאי סוללה 35% - זמן הסוללה התקצר</td>
-</tr>
-<tr>
-<td><span class="chip info">מידע</span></td>
-<td>חומרה</td>
-<td>יש 2 חריצי זיכרון פנויים מתוך 4 - אפשר להרחיב RAM</td>
-</tr>
-<tr>
-<td><span class="chip info">מידע</span></td>
-<td>מערכת</td>
-<td>המחשב דלוק ברצף 12 ימים, כדאי אתחול</td>
+<td><span class="chip amber">Check</span></td>
+<td>Devices</td>
+<td>USB Serial Port (COM3): Driver not installed</td>
 </tr>
 </tbody></table></div>
 </section>
 <section>
-<h2><span class="num">2</span> מצב עכשיו</h2>
-<p class="sub">דגימה רגעית בזמן יצירת הדוח.</p>
+<h2><span class="num">2</span> Status now</h2>
+<p class="sub">A snapshot taken while the report was generated.</p>
 <div class="kpis">
-<div class="kpi"><div class="kpi-cap">עומס מעבד</div><div class="kpi-val">34%</div></div>
-<div class="kpi"><div class="kpi-cap">זיכרון בשימוש</div><div class="kpi-val">71%</div></div>
-<div class="kpi"><div class="kpi-cap">פעילות דיסק</div><div class="kpi-val">12%</div></div>
-<div class="kpi"><div class="kpi-cap">רשת (הורדה/העלאה)</div><div class="kpi-val">‎248 / 39 KB/s</div></div>
-<div class="kpi"><div class="kpi-cap">זמן מאתחול</div><div class="kpi-val">12 ימים 4 שעות</div></div>
+<div class="kpi"><div class="kpi-cap">CPU load</div><div class="kpi-val">-</div></div>
+<div class="kpi"><div class="kpi-cap">Memory used</div><div class="kpi-val">-</div></div>
+<div class="kpi"><div class="kpi-cap">Disk activity</div><div class="kpi-val">-</div></div>
+<div class="kpi"><div class="kpi-cap">Network (download/upload)</div><div class="kpi-val">-</div></div>
+<div class="kpi"><div class="kpi-cap">Uptime</div><div class="kpi-val">-</div></div>
 </div>
 </section>
 <section>
-<h2><span class="num">3</span> מערכת</h2>
+<h2><span class="num">3</span> System</h2>
 <div class="tw"><table>
 <thead><tr>
-<th>שדה</th>
-<th>ערך</th>
+<th>Field</th>
+<th>Value</th>
 </tr></thead><tbody>
 <tr>
-<td>שם מחשב</td>
+<td>Computer name</td>
 <td>WS-DEMO01</td>
 </tr>
 <tr>
-<td>משתמש</td>
+<td>User</td>
 <td>CONTOSO\yossi</td>
 </tr>
 <tr>
-<td>מערכת הפעלה</td>
-<td>Microsoft Windows 11 Pro 23H2</td>
+<td>Operating system</td>
+<td> 23H2</td>
 </tr>
 <tr>
-<td>גרסה ובנייה</td>
-<td>Windows 10.0.22631 / 22631</td>
+<td>Version and build</td>
+<td>Windows  / </td>
 </tr>
 <tr>
-<td>ארכיטקטורה</td>
-<td>64-bit</td>
+<td>Architecture</td>
+<td></td>
 </tr>
 <tr>
-<td>יצרן ודגם</td>
+<td>Vendor and model</td>
 <td>Dell Inc. OptiPlex 7010</td>
 </tr>
 <tr>
-<td>מעבדים לוגיים</td>
-<td>16</td>
+<td>Logical processors</td>
+<td></td>
 </tr>
 <tr>
-<td>זיכרון פיזי</td>
-<td>‎32.0 GB</td>
+<td>Physical memory</td>
+<td>-</td>
 </tr>
 <tr>
-<td>זיכרון פנוי</td>
-<td>‎9.2 GB</td>
+<td>Free memory</td>
+<td>-</td>
 </tr>
 <tr>
-<td>זמן מאתחול</td>
-<td>12 ימים, 4 שעות, 18 דקות</td>
+<td>Uptime</td>
+<td>-</td>
 </tr>
 <tr>
-<td>תאריך התקנה</td>
-<td>11/03/2024 09:12</td>
+<td>Install date</td>
+<td>11/03/2024 00:00</td>
 </tr>
 <tr>
-<td>אזור זמן</td>
-<td>(UTC+02:00) Jerusalem</td>
+<td>Time zone</td>
+<td>UTC+02:00</td>
 </tr>
 <tr>
-<td>גרסת PowerShell</td>
-<td>5.1.22621.4249</td>
+<td>PowerShell version</td>
+<td></td>
 </tr>
 </tbody></table></div>
 </section>
 <section>
-<h2><span class="num">4</span> אחסון</h2>
-<p class="sub">נפח פנוי, מצב בריאות, שחיקה וטמפרטורה של הכוננים.</p>
+<h2><span class="num">4</span> Storage</h2>
+<p class="sub">Free space, health, wear and temperature of the disks.</p>
 <div class="tw"><table>
 <thead><tr>
-<th>כונן</th>
-<th>תווית</th>
-<th>מערכת קבצים</th>
-<th>נפח</th>
-<th>פנוי</th>
-<th>בשימוש</th>
+<th>Drive</th>
+<th>Label</th>
+<th>File system</th>
+<th>Size</th>
+<th>Free</th>
+<th>Used</th>
 </tr></thead><tbody>
 <tr>
 <td>C:</td>
 <td>Windows</td>
 <td>NTFS</td>
-<td>‎476.0 GB</td>
-<td>‎61.0 GB</td>
+<td>‎475.9 GB</td>
+<td>‎60.5 GB</td>
 <td>87.2%<div class="bar amber"><i style="width:87.2%"></i></div></td>
 </tr>
 <tr>
 <td>D:</td>
 <td>Data</td>
 <td>NTFS</td>
-<td>‎931.0 GB</td>
-<td>‎402.0 GB</td>
-<td>56.8%<div class="bar"><i style="width:56.8%"></i></div></td>
-</tr>
-<tr>
-<td>E:</td>
-<td>Backup</td>
-<td>exFAT</td>
-<td>‎1.8 TB</td>
-<td>‎22.0 GB</td>
-<td>98.8%<div class="bar red"><i style="width:98.8%"></i></div></td>
+<td>‎931.5 GB</td>
+<td>‎401.4 GB</td>
+<td>56.9%<div class="bar"><i style="width:56.9%"></i></div></td>
 </tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>דיסק</th>
-<th>סוג</th>
-<th>ממשק</th>
-<th>נפח</th>
-<th>בריאות</th>
-<th>שחיקה</th>
-<th>טמפרטורה</th>
-<th>שעות עבודה</th>
+<th>Disk</th>
+<th>Type</th>
+<th>Bus</th>
+<th>Size</th>
+<th>Health</th>
+<th>Wear</th>
+<th>Temperature</th>
+<th>Power-on hours</th>
 </tr></thead><tbody>
 <tr>
 <td>Samsung SSD 980 PRO 500GB</td>
 <td>SSD</td>
 <td>NVMe</td>
-<td>‎500.0 GB</td>
-<td>תקין</td>
+<td>‎465.7 GB</td>
+<td>OK</td>
 <td>8%</td>
 <td>‎41&#176;C</td>
-<td>12,040 שעות</td>
+<td>12,040 Hours</td>
 </tr>
 <tr>
-<td>WDC WD20EZBX-00AYRA0</td>
+<td>WDC WD20EZBX</td>
 <td>HDD</td>
 <td>SATA</td>
-<td>‎2.0 TB</td>
-<td>אזהרה</td>
+<td>‎1.8 TB</td>
+<td>Warning</td>
 <td>-</td>
 <td>‎38&#176;C</td>
-<td>18,900 שעות</td>
-</tr>
-</tbody></table></div>
-<p class="note">נתוני שחיקה וטמפרטורה (Wear/Temperature) זמינים רק בהרצה כמנהל ועל דיסקים שחושפים את הנתון.</p>
-<div class="tw"><table>
-<thead><tr>
-<th>התקן</th>
-<th>SMART</th>
-</tr></thead><tbody>
-<tr>
-<td>PCIIDE\IDECHANNEL\4&amp;2B7C0A1F&amp;0&amp;0</td>
-<td><span class="chip green">לא צפוי כשל</span></td>
+<td>18,900 Hours</td>
 </tr>
 </tbody></table></div>
 </section>
 <section>
-<h2><span class="num">5</span> חומרה</h2>
+<h2><span class="num">5</span> Hardware</h2>
 <div class="tw"><table>
 <thead><tr>
-<th>שדה</th>
-<th>ערך</th>
+<th>Field</th>
+<th>Value</th>
 </tr></thead><tbody>
 <tr>
-<td>מעבד</td>
-<td>13th Gen Intel(R) Core(TM) i7-13700</td>
+<td>CPU</td>
+<td></td>
 </tr>
 <tr>
-<td>ליבות / תהליכונים</td>
-<td>16 / 24</td>
+<td>Cores / threads</td>
+<td> / </td>
 </tr>
 <tr>
-<td>מהירות מקסימלית</td>
-<td>‎2100 MHz</td>
+<td>Max speed</td>
+<td>‎ MHz</td>
 </tr>
 <tr>
-<td>מארז</td>
-<td>LGA1700</td>
+<td>Chassis</td>
+<td></td>
 </tr>
 <tr>
-<td>לוח אם</td>
-<td>Dell Inc. 0K3XYZ</td>
+<td>Motherboard</td>
+<td> </td>
 </tr>
 <tr>
 <td>BIOS</td>
-<td>Dell Inc. 1.14.2</td>
+<td> </td>
 </tr>
 <tr>
-<td>תאריך BIOS</td>
-<td>18/06/2025 00:00</td>
+<td>BIOS date</td>
+<td>-</td>
 </tr>
 <tr>
-<td>דגם המערכת</td>
-<td>Dell Inc. OptiPlex 7010</td>
-</tr>
-<tr>
-<td>חריצי זיכרון</td>
-<td>2 בשימוש מתוך 4</td>
-</tr>
-<tr>
-<td>סוללה</td>
-<td>טעינה 92% | בלאי 35%</td>
-</tr>
-<tr>
-<td>מחזורי טעינה</td>
-<td>512</td>
+<td>Memory slots</td>
+<td>2 used of 4</td>
 </tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>חריץ</th>
-<th>נפח</th>
-<th>סוג</th>
-<th>מהירות</th>
-<th>יצרן</th>
-<th>מק&quot;ט</th>
+<th>Slot</th>
+<th>Size</th>
+<th>Type</th>
+<th>Speed</th>
+<th>Vendor</th>
+<th>Part number</th>
 </tr></thead><tbody>
-<tr>
-<td>DIMM 1</td>
-<td>‎16 GB</td>
-<td>DDR5</td>
-<td>‎4800 MHz</td>
-<td>Kingston</td>
-<td>KF548C38-16</td>
-</tr>
-<tr>
-<td>DIMM 2</td>
-<td>‎16 GB</td>
-<td>DDR5</td>
-<td>‎4800 MHz</td>
-<td>Kingston</td>
-<td>KF548C38-16</td>
-</tr>
+<tr><td class="empty" colspan="6">No data to show</td></tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>כרטיס גרפי</th>
-<th>גרסת דרייבר</th>
-<th>תאריך דרייבר</th>
-<th>זיכרון</th>
-<th>רזולוציה</th>
+<th>Graphics card</th>
+<th>Driver version</th>
+<th>Driver date</th>
+<th>Memory</th>
+<th>Resolution</th>
 </tr></thead><tbody>
 <tr>
-<td>Intel(R) UHD Graphics 770</td>
-<td>31.0.101.5333</td>
-<td>04/02/2025 00:00</td>
-<td>‎1.0 GB</td>
-<td>‎1920x1080 @ 60Hz</td>
-</tr>
-<tr>
-<td>NVIDIA GeForce RTX 3060</td>
-<td>566.36</td>
-<td>05/12/2024 00:00</td>
+<td>NVIDIA GeForce RTX 4070</td>
+<td>31.0.15.5222</td>
+<td>-</td>
 <td>‎12.0 GB</td>
-<td>‎2560x1440 @ 144Hz</td>
+<td>‎2560x1440 @ 165Hz</td>
 </tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>כרטיס רשת</th>
-<th>כתובת MAC</th>
-<th>מחובר</th>
-<th>סוג</th>
+<th>Network card</th>
+<th>MAC address</th>
+<th>Connected</th>
+<th>Type</th>
 </tr></thead><tbody>
-<tr>
-<td>Intel(R) Ethernet Connection I219-LM</td>
-<td>A4:BB:6D:11:22:33</td>
-<td>כן</td>
-<td>Ethernet 802.3</td>
-</tr>
+<tr><td class="empty" colspan="4">No data to show</td></tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>התקן</th>
-<th>מחלקה</th>
-<th>משמעות</th>
-<th>קוד</th>
+<th>Device</th>
+<th>Class</th>
+<th>Meaning</th>
+<th>Code</th>
 </tr></thead><tbody>
 <tr>
 <td>USB Serial Port (COM3)</td>
 <td>Ports</td>
-<td>לא הותקן דרייבר (28)</td>
-<td><span class="chip red">קוד 28</span></td>
-</tr>
-<tr>
-<td>Realtek Bluetooth Adapter</td>
-<td>Bluetooth</td>
-<td>התקן לא מצליח לעלות (10)</td>
-<td><span class="chip red">קוד 10</span></td>
+<td>Driver not installed</td>
+<td><span class="chip red">Code 28</span></td>
 </tr>
 </tbody></table></div>
-<p class="note">התקנים עם קוד שגיאה שונים מאפס. לרוב מדובר בדרייבר חסר.</p>
+<p class="note">Devices report a non-zero error code. Usually that means a missing driver.</p>
 </section>
 <section>
-<h2><span class="num">6</span> קירור ומאווררים</h2>
-<p class="sub">מקור הנתונים: root/LibreHardwareMonitor</p>
+<h2><span class="num">7</span> Network</h2>
 <div class="tw"><table>
 <thead><tr>
-<th>סוג</th>
-<th>חיישן</th>
-<th>ערך</th>
+<th>Check</th>
+<th>Target</th>
+<th>Result</th>
+<th>Details</th>
 </tr></thead><tbody>
-<tr>
-<td>טמפרטורה</td>
-<td>CPU Package</td>
-<td>‎63.0&#176;C</td>
-</tr>
-<tr>
-<td>טמפרטורה</td>
-<td>Core Max</td>
-<td>‎68.0&#176;C</td>
-</tr>
-<tr>
-<td>טמפרטורה</td>
-<td>GPU Core</td>
-<td>‎47.0&#176;C</td>
-</tr>
-<tr>
-<td>מאוורר</td>
-<td>CPU Fan</td>
-<td>‎1,240 RPM</td>
-</tr>
-<tr>
-<td>מאוורר</td>
-<td>Case Fan</td>
-<td>‎860 RPM</td>
-</tr>
-<tr>
-<td>הספק</td>
-<td>CPU Package Power</td>
-<td>‎42.5 W</td>
-</tr>
-</tbody></table></div>
-</section>
-<section>
-<h2><span class="num">7</span> רשת</h2>
-<div class="tw"><table>
-<thead><tr>
-<th>בדיקה</th>
-<th>יעד</th>
-<th>תוצאה</th>
-<th>פירוט</th>
-</tr></thead><tbody>
-<tr>
-<td>שער ברירת מחדל</td>
-<td>10.0.4.1</td>
-<td><span class="chip green">תקין</span></td>
-<td>ping</td>
-</tr>
-<tr>
-<td>פתרון שמות (DNS)</td>
-<td>www.microsoft.com</td>
-<td><span class="chip green">תקין</span></td>
-<td>24 מ&quot;ש</td>
-</tr>
-<tr>
-<td>יציאה לאינטרנט</td>
-<td>1.1.1.1:443</td>
-<td><span class="chip green">תקין</span></td>
-<td>38 מ&quot;ש</td>
-</tr>
+<tr><td class="empty" colspan="4">No data to show</td></tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>מתאם</th>
-<th>תיאור</th>
-<th>מצב</th>
-<th>מהירות</th>
+<th>Adapter</th>
+<th>Description</th>
+<th>Status</th>
+<th>Speed</th>
 <th>MAC</th>
 </tr></thead><tbody>
-<tr>
-<td>Ethernet</td>
-<td>Intel(R) Ethernet Connection I219-LM</td>
-<td>Up</td>
-<td>‎1 Gbps</td>
-<td>A4-BB-6D-11-22-33</td>
-</tr>
-<tr>
-<td>Wi-Fi</td>
-<td>Intel(R) Wi-Fi 6E AX211 160MHz</td>
-<td>Disconnected</td>
-<td>‎866.7 Mbps</td>
-<td>A4-BB-6D-11-22-44</td>
-</tr>
-<tr>
-<td>Bluetooth</td>
-<td>Bluetooth Device (Personal Area Network)</td>
-<td>Disconnected</td>
-<td>‎3 Mbps</td>
-<td>A4-BB-6D-11-22-55</td>
-</tr>
+<tr><td class="empty" colspan="5">No data to show</td></tr>
 </tbody></table></div>
 <div class="tw"><table>
 <thead><tr>
-<th>מתאם</th>
-<th>כתובת IP</th>
-<th>שער</th>
-<th>שרתי DNS</th>
+<th>Adapter</th>
+<th>IP address</th>
+<th>Gateway</th>
+<th>DNS servers</th>
 </tr></thead><tbody>
-<tr>
-<td>Ethernet</td>
-<td>10.0.4.27</td>
-<td>10.0.4.1</td>
-<td>10.0.4.10, 1.1.1.1</td>
-</tr>
-<tr>
-<td>Wi-Fi</td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
+<tr><td class="empty" colspan="4">No data to show</td></tr>
 </tbody></table></div>
-<p class="note">תעבורה מצטברת מאז האתחול: הורדה ‎184.3 GB, העלאה ‎21.7 GB</p>
+<div class="callout">
+<strong>Wi-Fi:</strong> HomeNet | signal 82% | 802.11ax | WPA2-Personal
+</div>
+<p class="note">Cumulative traffic since boot: download -, upload -</p>
 </section>
 <section>
-<h2><span class="num">8</span> יישומים</h2>
-<p class="sub">חיבורי TCP כרגע: 186 (פעילים 71, בהאזנה 64)</p>
+<h2><span class="num">9</span> What was not collected</h2>
+<p class="sub">The following items were not available in this environment. The tool continues without them.</p>
 <div class="tw"><table>
 <thead><tr>
-<th>תהליך</th>
-<th>PID</th>
-<th>מעבד</th>
+<th>Item</th>
 </tr></thead><tbody>
 <tr>
-<td>chrome</td>
-<td>8812</td>
-<td>18.4%</td>
+<td>PerfOS: The term &#39;Get-CimInstance&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>Teams</td>
-<td>12044</td>
-<td>9.2%</td>
+<td>Win32_OperatingSystem: The term &#39;Get-CimInstance&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>MsMpEng</td>
-<td>3320</td>
-<td>6.1%</td>
+<td>PerfDisk: The term &#39;Get-CimInstance&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>explorer</td>
-<td>4108</td>
-<td>2.4%</td>
+<td>NetStats: The term &#39;Get-NetAdapterStatistics&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>OUTLOOK</td>
-<td>9020</td>
-<td>1.8%</td>
-</tr>
-</tbody></table></div>
-<div class="tw"><table>
-<thead><tr>
-<th>תהליך</th>
-<th>PID</th>
-<th>זיכרון</th>
-</tr></thead><tbody>
-<tr>
-<td>chrome</td>
-<td>8812</td>
-<td>‎1,420 MB</td>
+<td>PerfOS: The term &#39;Get-CimInstance&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>Teams</td>
-<td>12044</td>
-<td>‎980 MB</td>
+<td>PerfDisk: The term &#39;Get-CimInstance&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 <tr>
-<td>OUTLOOK</td>
-<td>9020</td>
-<td>‎640 MB</td>
-</tr>
-</tbody></table></div>
-<div class="tw"><table>
-<thead><tr>
-<th>תהליך</th>
-<th>PID</th>
-<th>דיסק</th>
-</tr></thead><tbody>
-<tr>
-<td>MsMpEng</td>
-<td>3320</td>
-<td>‎12.80 MB/s</td>
-</tr>
-</tbody></table></div>
-<div class="tw"><table>
-<thead><tr>
-<th>תהליך</th>
-<th>PID</th>
-<th>חיבורים</th>
-<th>פעילים</th>
-<th>כתובות מרוחקות</th>
-</tr></thead><tbody>
-<tr>
-<td>chrome</td>
-<td>8812</td>
-<td>42</td>
-<td>28</td>
-<td>142.250.200.78, 151.101.1.69, 104.18.32.7, 13.107.42.14</td>
-</tr>
-<tr>
-<td>Teams</td>
-<td>12044</td>
-<td>18</td>
-<td>12</td>
-<td>52.113.194.132, 52.114.75.20, 13.107.246.40</td>
-</tr>
-<tr>
-<td>OUTLOOK</td>
-<td>9020</td>
-<td>6</td>
-<td>4</td>
-<td>40.99.150.10, 52.98.198.5</td>
-</tr>
-<tr>
-<td>svchost</td>
-<td>1404</td>
-<td>5</td>
-<td>1</td>
-<td>20.50.201.200</td>
-</tr>
-</tbody></table></div>
-<p class="note">מספר חיבורים לכל תהליך, לא נפח תעבורה. נפח תעבורה לפי תהליך דורש כלי מדידה נפרד.</p>
-</section>
-<section>
-<h2><span class="num">9</span> מה לא נאסף</h2>
-<p class="sub">הפריטים הבאים לא היו זמינים בסביבה הזו. הכלי ממשיך בלעדיהם.</p>
-<div class="tw"><table>
-<thead><tr>
-<th>פריט</th>
-</tr></thead><tbody>
-<tr>
-<td>BatteryCycleCount: Not supported on this platform</td>
-</tr>
-<tr>
-<td>MSAcpi_ThermalZoneTemperature: Invalid namespace</td>
+<td>NetStats: The term &#39;Get-NetAdapterStatistics&#39; is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.</td>
 </tr>
 </tbody></table></div>
 </section>
 <footer>
-הופק על ידי Win11Toolbox 1.0 | קריאה בלבד: הכלי לא משנה הגדרות, לא מוחק קבצים ולא מתקין דבר.
+Generated by Win11Toolbox 2.2 | Read-only: the tool changes no settings, deletes no files and installs nothing.
 </footer>
 </div></body></html>

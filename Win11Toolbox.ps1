@@ -2097,7 +2097,7 @@ function Save-Report {
         New-Item -ItemType Directory -Path $script:OutDir -Force | Out-Null
     }
     if ([string]::IsNullOrWhiteSpace($Path)) {
-        $name = 'Win11-{0}-{1}.html' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd-HHmm')
+        $name = 'Win11-{0}-{1}.html' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd-HHmmss')
         $Path = Join-Path -Path $script:OutDir -ChildPath $name
     }
     $html = Build-ReportHtml
