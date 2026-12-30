@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
 $script:AppTitle     = 'ערכת כלים ל-Windows 11'
-$script:Version      = '1.0'
+$script:Version      = '2.0'
 $script:ReadOnlyNote = 'קריאה בלבד: הכלי לא משנה הגדרות, לא מוחק קבצים ולא מתקין דבר.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -153,6 +153,15 @@ function Fmt-Date {
     param($Value)
     if ($null -eq $Value) { return '-' }
     try { return ([datetime]$Value).ToString('dd/MM/yyyy HH:mm') } catch { return '-' }
+}
+
+function Fmt-DateOnly {
+    param($Value)
+    if ($null -eq $Value) { return '-' }
+    $txt = [string]$Value
+    # פורמט WMI/CIM: yyyyMMddHHmmss.ffffff+zzz
+    if ($txt -match '^(\d{4})(\d{2})(\d{2})') { return ($Matches[3] + '/' + $Matches[2] + '/' + $Matches[1]) }
+    try { return ([datetime]$Value).ToString('dd/MM/yyyy') } catch { return '-' }
 }
 
 function Fmt-Uptime {
@@ -856,8 +865,17 @@ function Collect-Network {
             if ($text -match 'Receive rate \(Mbps\)\s*:\s*(.+)') { $rxRate = $Matches[1].Trim() }
             $txRate = ''
             if ($text -match 'Transmit rate \(Mbps\)\s*:\s*(.+)') { $txRate = $Matches[1].Trim() }
+            $bssid = ''
+            if ($text -match 'BSSID\s*:\s*(.+)') { $bssid = $Matches[1].Trim() }
+            $band = ''
+            if ($text -match 'Band\s*:\s*(.+)') { $band = $Matches[1].Trim() }
+            $channel = ''
+            if ($text -match 'Channel\s*:\s*(.+)') { $channel = $Matches[1].Trim() }
             $n.Wifi = [pscustomobject]@{
                 Ssid     = $ssid
+                Bssid    = $bssid
+                Band     = $band
+                Channel  = $channel
                 Signal   = $signal
                 Radio    = $radio
                 Auth     = $auth
@@ -1024,6 +1042,237 @@ function Collect-All {
     $script:Data.Stamp    = Get-Date
 
     $script:Collected = @{ System = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
+}
+
+# ============================================================
+#  מודל JSON לממשק
+# ============================================================
+
+function Get-AreaStatus {
+    $areas = @('מערכת', 'אחסון', 'חומרה', 'התקנים', 'קירור', 'רשת', 'אבטחה', 'עדכונים', 'אתחול', 'שירותים')
+    $out = @()
+    foreach ($a in $areas) {
+        $lvl = 'green'
+        $label = 'תקין'
+        foreach ($f in @($script:Findings)) {
+            if ($f.Area -ne $a) { continue }
+            if ($f.Level -eq 'red') { $lvl = 'red' }
+            elseif ($f.Level -eq 'amber' -and $lvl -ne 'red') { $lvl = 'amber' }
+        }
+        if ($lvl -eq 'red') { $label = 'דחוף' }
+        elseif ($lvl -eq 'amber') { $label = 'לבדיקה' }
+        $out += [ordered]@{ name = $a; level = $lvl; label = $label }
+    }
+    return $out
+}
+
+function Get-MachineModel {
+    $d = $script:Data
+    $sys = $d.System
+    $hw = $d.Hardware
+    $sto = $d.Storage
+    if (-not $sys) { return '' }
+    $model = (([string]$sys.Manufacturer + ' ' + [string]$sys.Model).Trim())
+    if ([string]$sys.Model -and ([string]$sys.Model).StartsWith([string]$sys.Manufacturer)) { $model = [string]$sys.Model }
+    return $model
+}
+
+function Build-ModelJson {
+    $d = $script:Data
+    $sys = $d.System
+    $sto = $d.Storage
+    $hw = $d.Hardware
+    $coo = $d.Cooling
+    $net = $d.Network
+    $app = $d.Apps
+    $mnt = $d.Maintenance
+
+    $model = [ordered]@{}
+    $meta = [ordered]@{}
+    if ($sys) {
+        $meta.machine = [string]$sys.ComputerName
+        $meta.user = ([string]$sys.UserDomain + '\' + [string]$sys.UserName)
+        $meta.os = ([string]$sys.OsCaption + ' ' + [string]$sys.DisplayVersion).Trim()
+        $meta.model = Get-MachineModel
+        $meta.ram = (Fmt-Bytes $sys.TotalRam)
+        $meta.uptime = (Fmt-UptimeShort $sys.UpTime)
+        $meta.isAdmin = [bool]$sys.IsAdmin
+    }
+    $meta.stamp = (Get-Date).ToString('dd/MM/yyyy HH:mm')
+    $meta.version = $script:Version
+    if ($sto) {
+        $worst = 'תקין'
+        foreach ($dk in $sto.Disks) {
+            $h = Get-HealthName $dk.Health
+            if ($h -ne 'תקין' -and $h -ne 'לא ידוע') { $worst = $h }
+            if ($null -ne $dk.Wear -and $dk.Wear -ge 60) { $worst = ('שחיקה ' + [string]$dk.Wear + '%') }
+        }
+        $meta.storage = $worst
+    }
+    $model.meta = $meta
+    $model.areas = @(Get-AreaStatus)
+
+    $findings = @()
+    foreach ($f in @(Get-SortedFindings)) {
+        $findings += [ordered]@{ level = $f.Level; area = $f.Area; text = $f.Text; plain = $f.Plain; fix = $f.Fix }
+    }
+    $model.findings = $findings
+
+    if ($sys) { $model.system = [ordered]@{ user = ([string]$sys.UserDomain + '\' + [string]$sys.UserName) } }
+
+    if ($sto) {
+        $vols = @()
+        foreach ($v in $sto.Volumes) {
+            $vols += [ordered]@{ letter = $v.Letter; label = $v.Label; fs = $v.Fs; size = $v.Size; free = $v.Free; usedPct = $v.UsedPct }
+        }
+        $disks = @()
+        foreach ($dk in $sto.Disks) {
+            $disks += [ordered]@{ name = $dk.Name; media = $dk.Media; bus = $dk.Bus; size = $dk.Size; health = (Get-HealthName $dk.Health); wear = $dk.Wear; temp = $dk.Temp; hours = $dk.Hours }
+        }
+        $model.storage = [ordered]@{ volumes = $vols; disks = $disks; note = $sto.Note }
+    }
+
+    if ($hw) {
+        $ram = @()
+        foreach ($r in $hw.RamModules) {
+            $ram += [ordered]@{ slot = $r.Slot; size = $r.SizeGB; type = $r.Type; mhz = $r.SpeedMHz; vendor = $r.Manufacturer; part = $r.PartNumber }
+        }
+        $gpus = @()
+        foreach ($g in $hw.Gpus) {
+            $gpus += [ordered]@{ name = $g.Name; driver = $g.DriverVersion; driverDate = (Fmt-DateOnly $g.DriverDate); ram = $g.AdapterRam; res = $g.Resolution }
+        }
+        $nics = @()
+        foreach ($nc in $hw.Nics) {
+            $nics += [ordered]@{ name = $nc.Name; mac = $nc.Mac; up = $nc.NetEnabled; type = $nc.Type }
+        }
+        $probs = @()
+        foreach ($pd in $hw.ProblemDevices) {
+            $probs += [ordered]@{ name = $pd.Name; class = $pd.Class; meaning = $pd.Meaning; code = $pd.Code }
+        }
+        $battery = $null
+        if ($hw.Battery) {
+            $battery = [ordered]@{ charge = $hw.Battery.ChargePct; wear = $hw.Battery.WearPct; cycles = $hw.Battery.Cycles; design = $hw.Battery.DesignMWh; full = $hw.Battery.FullMWh }
+        }
+        $hwo = [ordered]@{ ram = $ram; gpus = $gpus; nics = $nics; problems = $probs; battery = $battery }
+        if ($hw.Cpu) {
+            $hwo.cpu = $hw.Cpu.Name
+            $hwo.cores = ([string]$hw.Cpu.Cores + ' ליבות / ' + [string]$hw.Cpu.Threads + ' תהליכונים')
+            $hwo.mhz = $hw.Cpu.MaxClockMHz
+        }
+        if ($hw.Board) { $hwo.board = ($hw.Board.Manufacturer + ' ' + $hw.Board.Product) }
+        if ($hw.Bios) {
+            $hwo.bios = ($hw.Bios.Manufacturer + ' ' + $hw.Bios.Version)
+            $hwo.biosDate = (Fmt-DateOnly $hw.Bios.ReleaseDate)
+        }
+        if ($hw.RamSlotsTotal) { $hwo.ramSlots = ([string]$hw.RamSlotsUsed + ' בשימוש מתוך ' + [string]$hw.RamSlotsTotal) }
+        $model.hardware = $hwo
+    }
+
+    if ($coo) {
+        $sensors = @()
+        foreach ($s in $coo.Sensors) {
+            $unit = ''
+            if ($s.Type -eq 'Temperature') { $unit = '°C' }
+            elseif ($s.Type -eq 'Fan') { $unit = ' RPM' }
+            elseif ($s.Type -eq 'Power') { $unit = ' W' }
+            elseif ($s.Type -eq 'Load') { $unit = '%' }
+            $sensors += [ordered]@{ type = $s.Type; name = $s.Name; value = $s.Value; unit = $unit }
+        }
+        $model.cooling = [ordered]@{ available = [bool]$coo.Available; source = $coo.Source; sensors = $sensors; note = $coo.Note }
+    }
+
+    if ($net) {
+        $adapters = @()
+        foreach ($a in $net.Adapters) {
+            $adapters += [ordered]@{ name = $a.Name; desc = $a.Description; status = $a.Status; speed = $a.LinkSpeed; mac = $a.Mac }
+        }
+        $ips = @()
+        foreach ($i in $net.IpConfigs) {
+            $ips += [ordered]@{ alias = $i.Alias; ip = $i.IPv4; gw = $i.Gateway; dns = $i.Dns }
+        }
+        $checks = @()
+        foreach ($c in $net.Checks) {
+            $ms = $null
+            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            $checks += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
+        }
+        $wifi = $null
+        if ($net.Wifi) {
+            $wifi = [ordered]@{ ssid = $net.Wifi.Ssid; bssid = $net.Wifi.Bssid; band = $net.Wifi.Band; channel = $net.Wifi.Channel; signal = $net.Wifi.Signal; rx = $net.Wifi.RxRate; tx = $net.Wifi.TxRate; auth = $net.Wifi.Auth; radio = $net.Wifi.Radio }
+        }
+        $model.network = [ordered]@{
+            adapters = $adapters
+            ips      = $ips
+            checks   = $checks
+            wifi     = $wifi
+            traffic  = [ordered]@{ rx = $net.TotalRx; tx = $net.TotalTx }
+        }
+    }
+
+    if ($app) {
+        $procs = @()
+        foreach ($p in $app.Cpu) {
+            $procs += [ordered]@{ name = $p.Name; pid = $p.Pid; cpu = $p.Cpu; mem = $p.MemMB; disk = $p.DiskMBs }
+        }
+        $conns = @()
+        foreach ($c in $app.Net) {
+            $conns += [ordered]@{ name = $c.Name; pid = $c.Pid; total = $c.Total; est = $c.Established; remote = $c.Remote }
+        }
+        $model.apps = [ordered]@{ procs = $procs; conns = $conns; totals = [ordered]@{ tcp = $app.TotalTcp; est = $app.Established; listen = $app.Listening } }
+    }
+
+    return ($model | ConvertTo-Json -Depth 8 -Compress)
+}
+
+function Build-LiveJson {
+    $snap = Get-LiveSnapshot
+    $sys = $script:Data.System
+    $live = [ordered]@{}
+    if ($null -ne $snap.CpuPct) { $live.cpu = [int]$snap.CpuPct }
+    if ($null -ne $snap.RamPct) { $live.ram = [int]$snap.RamPct }
+    if ($sys) {
+        $live.ramUsed = [double]$sys.TotalRam - [double]$sys.FreeRam
+        $live.ramTotal = [double]$sys.TotalRam
+    }
+    if ($null -ne $snap.DiskPct) { $live.disk = [int]$snap.DiskPct }
+    if ($null -ne $snap.DiskRead) { $live.diskR = $snap.DiskRead; $live.diskW = $snap.DiskWrite }
+    if ($null -ne $snap.NetRx) { $live.netRx = $snap.NetRx; $live.netTx = $snap.NetTx }
+    $live.time = (Get-Date).ToString('HH:mm:ss')
+
+    $net = $script:Data.Network
+    if ($net) {
+        $path = @()
+        foreach ($c in $net.Checks) {
+            $ms = $null
+            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            $path += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
+        }
+        $live.path = $path
+    }
+    return ($live | ConvertTo-Json -Depth 5 -Compress)
+}
+
+function Get-RouteJson {
+    param([string]$Target = '1.1.1.1', [int]$MaxHops = 12)
+    $hops = @()
+    try {
+        $raw = & tracert.exe -d -h $MaxHops -w 400 $Target 2>$null
+        foreach ($line in @($raw)) {
+            $t = [string]$line
+            if ($t -match '^\s*(\d{1,2})\s+(.*)$') {
+                $ttl = [int]$Matches[1]
+                $rest = $Matches[2]
+                $ms = $null
+                if ($rest -match '(\d+)\s*ms') { $ms = [int]$Matches[1] }
+                $ip = ''
+                if ($rest -match '(\d{1,3}(\.\d{1,3}){3})') { $ip = $Matches[1] }
+                if (-not $ip -and $rest -match '([a-zA-Z0-9\.\-]+\.[a-zA-Z]{2,})') { $ip = $Matches[1] }
+                if (-not $ip) { $ip = '*' }
+                $hops += [ordered]@{ ttl = $ttl; ip = $ip; ms = $ms }
+            }
+        }
+    } catch { }
+    return (ConvertTo-Json -InputObject @($hops) -Depth 3 -Compress)
 }
 
 # ============================================================
@@ -2485,6 +2734,8 @@ function Show-MainWindow {
 # ============================================================
 #  נקודת כניסה
 # ============================================================
+if ($env:WIN11TOOLBOX_MODE -eq 'lib') { return }
+
 if ($Cli -or $env:WIN11TOOLBOX_MODE -eq 'cli') {
     Invoke-CliMode
     return
