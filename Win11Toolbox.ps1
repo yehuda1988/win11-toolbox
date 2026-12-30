@@ -376,9 +376,11 @@ function Collect-Storage {
             $usedPct = 0
             if ($size -gt 0) { $usedPct = [math]::Round((($size - $free) / $size) * 100, 1) }
             $letter = '-'
-            if ($v.DriveLetter) { $letter = ([string]$v.DriveLetter) + ':' }
+            $hasLetter = $false
+            if ($v.DriveLetter) { $letter = ([string]$v.DriveLetter) + ':'; $hasLetter = $true }
             $r.Volumes += [pscustomobject]@{
                 Letter   = $letter
+                HasLetter = $hasLetter
                 Label    = [string]$v.FileSystemLabel
                 Fs       = [string]$v.FileSystem
                 Type     = [string]$v.DriveType
@@ -398,6 +400,7 @@ function Collect-Storage {
                 if ($size -gt 0) { $usedPct = [math]::Round((($size - $free) / $size) * 100, 1) }
                 $r.Volumes += [pscustomobject]@{
                     Letter  = [string]$v.DeviceID
+                    HasLetter = $true
                     Label   = [string]$v.VolumeName
                     Fs      = [string]$v.FileSystem
                     Type    = 'Fixed'
@@ -453,6 +456,8 @@ function Collect-Storage {
     # ממצאים
     foreach ($v in $r.Volumes) {
         if ($v.Size -le 0) { continue }
+        # מחיצות מערכת ללא אות כונן (EFI/שחזור) אינן מעניינות את המשתמש ואינן ממצא
+        if (-not $v.HasLetter) { continue }
         if ($v.UsedPct -ge 92) {
             Add-Finding 'red' 'אחסון' ('כונן {0} כמעט מלא: {1}% בשימוש, פנוי {2}' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
         } elseif ($v.UsedPct -ge 85) {
@@ -1242,7 +1247,7 @@ function Build-ModelJson {
     if ($sto) {
         $vols = @()
         foreach ($v in $sto.Volumes) {
-            $vols += [ordered]@{ letter = $v.Letter; label = $v.Label; fs = $v.Fs; size = $v.Size; free = $v.Free; usedPct = $v.UsedPct }
+            $vols += [ordered]@{ letter = $v.Letter; hasLetter = [bool]$v.HasLetter; label = $v.Label; fs = $v.Fs; size = $v.Size; free = $v.Free; usedPct = $v.UsedPct }
         }
         $disks = @()
         foreach ($dk in $sto.Disks) {
@@ -1767,7 +1772,9 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
         $null = $p.Add('<h2><span class="num">4</span> אחסון</h2>')
         $null = $p.Add('<p class="sub">נפח פנוי, מצב בריאות, שחיקה וטמפרטורה של הכוננים.</p>')
         $rows = @()
+        $hidden = 0
         foreach ($v in $sto.Volumes) {
+            if (-not $v.HasLetter) { $hidden++; continue }
             $rows += , @(
                 (Esc $v.Letter),
                 (Esc $v.Label),
@@ -1778,6 +1785,9 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
             )
         }
         $null = $p.Add((Html-Table -Headers @('כונן', 'תווית', 'מערכת קבצים', 'נפח', 'פנוי', 'בשימוש') -Rows $rows))
+        if ($hidden -gt 0) {
+            $null = $p.Add('<p class="sub">' + $hidden + ' מחיצות מערכת ללא אות כונן (EFI/שחזור) אינן מוצגות בדוח.</p>')
+        }
         $diskRows = @()
         foreach ($dk in $sto.Disks) {
             $wearText = '-'
@@ -2302,6 +2312,7 @@ function Update-Storage {
     if (-not $sto) { return }
     $rows = @()
     foreach ($v in $sto.Volumes) {
+        if (-not $v.HasLetter) { continue }
         $free = (Fmt-Bytes $v.Free)
         $rows += , @($v.Letter, $v.Label, $v.Fs, (Fmt-Bytes $v.Size), $free, ([string]$v.UsedPct + '%'), (Get-HealthName $v.Health))
     }
