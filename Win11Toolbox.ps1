@@ -1,17 +1,17 @@
 ﻿#requires -Version 5.1
 <#
-    Win11Toolbox 1.0  -  ערכת בדיקה לקריאה בלבד ל-Windows 11
+    Win11Toolbox 2.0  -  read-only inspection tool for Windows 11
 
-    מה זה עושה: קורא מידע מהמערכת ומציג אותו בממשק עם לשוניות וערכים חיים,
-                ובנוסף יודע להפיק דוח HTML בעברית.
-    מה זה לא עושה: לא משנה הגדרות, לא מוחק, לא מתקין, לא מוריד, לא שולח מידע לשום מקום.
+    What it does: reads system information and shows it in a tabbed UI with live values,
+                and can also produce an HTML report.
+    What it does not do: it changes no settings, deletes nothing, installs nothing, downloads nothing and sends nothing anywhere.
 
-    הרצה:
-        Start.bat                                  ממשק גרפי
-        powershell -File Win11Toolbox.ps1 -Cli     איסוף מלא + דוח HTML (ללא ממשק)
+    Running:
+        Start.bat                                  graphical UI
+        powershell -File Win11Toolbox.ps1 -Cli     full collection + HTML report (no UI)
 
-    הערה: החלקים שקוראים WMI/CIM עטופים ב-try/catch. אם משהו לא זמין (למשל הרשאת מנהל,
-          או חומרה שלא חושפת חיישן), הכלי ממשיך ומסמן "לא זמין" במקום ליפול.
+    Note: WMI/CIM reads are wrapped in try/catch. If something is unavailable (for example admin rights,
+          or hardware that exposes no sensor), the tool carries on and marks it "Unavailable" instead of failing.
 #>
 
 [CmdletBinding()]
@@ -24,9 +24,9 @@ param(
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$script:AppTitle     = 'ערכת כלים ל-Windows 11'
+$script:AppTitle     = 'Windows 11 Toolbox'
 $script:Version      = '2.0'
-$script:ReadOnlyNote = 'קריאה בלבד: הכלי לא משנה הגדרות, לא מוחק קבצים ולא מתקין דבר.'
+$script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
 $script:Errors       = New-Object System.Collections.ArrayList
@@ -34,7 +34,7 @@ $script:Collected    = @{}
 $script:LogPath      = $null
 $script:UI           = @{}
 
-# כשמריצים מתוך ה-EXE, נתיב הדוחות מגיע ממשתנה סביבה
+# When run from the EXE, the report path comes from an environment variable
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_OUTDIR)) { $OutDir = $env:WIN11TOOLBOX_OUTDIR }
 }
@@ -45,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($OutDir)) {
 $script:OutDir = $OutDir
 
 # ============================================================
-#  עזרים
+#  Helpers
 # ============================================================
 
 function Write-Log {
@@ -109,7 +109,7 @@ function Fmt-Num {
     return $s
 }
 
-# תו LRM (U+200E) לפני ערך מספרי עם יחידה באנגלית, כדי שיוצג נכון בסביבה RTL
+# LRM (U+200E) before a numeric value with an English unit, kept for RTL contexts
 function Ltr {
     param($Text)
     if ($null -eq $Text) { return '' }
@@ -119,12 +119,12 @@ function Ltr {
 function Get-HealthName {
     param($Value)
     $v = [string]$Value
-    if ([string]::IsNullOrWhiteSpace($v)) { return 'לא ידוע' }
+    if ([string]::IsNullOrWhiteSpace($v)) { return 'Unknown' }
     switch ($v) {
-        'Healthy'   { return 'תקין' }
-        'Warning'   { return 'אזהרה' }
-        'Unhealthy' { return 'תקול' }
-        'Unknown'   { return 'לא ידוע' }
+        'Healthy'   { return 'OK' }
+        'Warning'   { return 'Warning' }
+        'Unhealthy' { return 'Faulty' }
+        'Unknown'   { return 'Unknown' }
         default     { return $v }
     }
 }
@@ -144,8 +144,8 @@ function Fmt-UptimeShort {
     if ($null -eq $Span) { return '-' }
     try {
         $t = [TimeSpan]$Span
-        if ($t.TotalDays -ge 1) { return ('{0} ימים {1} שעות' -f $t.Days, $t.Hours) }
-        return ('{0} שעות {1} דקות' -f $t.Hours, $t.Minutes)
+        if ($t.TotalDays -ge 1) { return ('{0} days {1} hours' -f $t.Days, $t.Hours) }
+        return ('{0} hours {1} minutes' -f $t.Hours, $t.Minutes)
     } catch { return '-' }
 }
 
@@ -159,7 +159,7 @@ function Fmt-DateOnly {
     param($Value)
     if ($null -eq $Value) { return '-' }
     $txt = [string]$Value
-    # פורמט WMI/CIM: yyyyMMddHHmmss.ffffff+zzz
+    # WMI/CIM format: yyyyMMddHHmmss.ffffff+zzz
     if ($txt -match '^(\d{4})(\d{2})(\d{2})') { return ($Matches[3] + '/' + $Matches[2] + '/' + $Matches[1]) }
     try { return ([datetime]$Value).ToString('dd/MM/yyyy') } catch { return '-' }
 }
@@ -169,7 +169,7 @@ function Fmt-Uptime {
     if ($null -eq $Span) { return '-' }
     try {
         $t = [TimeSpan]$Span
-        return ('{0} ימים, {1} שעות, {2} דקות' -f $t.Days, $t.Hours, $t.Minutes)
+        return ('{0} days, {1} hours, {2} minutes' -f $t.Days, $t.Hours, $t.Minutes)
     } catch { return '-' }
 }
 
@@ -230,10 +230,10 @@ function Get-SortedFindings {
 }
 
 # ============================================================
-#  הרחבה עתידית: פעולות (לא בשימוש בגרסה 1)
-#  גרסה 1 היא קריאה בלבד. כל פעולה שתתווסף בהמשך (סיום תהליך,
-#  ניקוי קבצים, ניטרול פריט אתחול) צריכה לעבור דרך הפונקציה הזו:
-#  היא מבקשת אישור מפורש מהמשתמש ומחזירה $true רק אם הוא אישר.
+#  Future extension: actions (unused in this version)
+#  The tool is read-only. Any action added later (ending a process,
+#  cleaning files, disabling a startup item) must go through this function:
+#  it asks the user for explicit confirmation and returns $true only if they agreed.
 # ============================================================
 
 function Invoke-ConfirmedAction {
@@ -245,7 +245,7 @@ function Invoke-ConfirmedAction {
     if (-not $Action) { return $false }
     Add-Type -AssemblyName System.Windows.Forms
     $answer = [System.Windows.Forms.MessageBox]::Show(
-        ($Message + "`r`n`r`nהפעולה תשנה משהו במחשב. להמשיך?"),
+        ($Message + "`r`n`r`nThis action will change something on the computer. Continue?"),
         $Title,
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning,
@@ -265,11 +265,11 @@ function Invoke-ConfirmedAction {
 }
 
 # ============================================================
-#  איסוף: מערכת
+#  Collect: system
 # ============================================================
 
-# מטמון קצר-טווח לסריקה אחת: מונע שאילתות WMI כפולות על אותם אובייקטים
-# (Win32_ComputerSystem נקרא בשלושה מקומות, Win32_OperatingSystem בשניים).
+# Short-lived cache for one scan: avoids duplicate WMI queries on the same objects
+# (Win32_ComputerSystem is read in three places, Win32_OperatingSystem in two).
 $script:CimCache = @{}
 
 function Clear-CimCache {
@@ -338,25 +338,25 @@ function Collect-System {
 
     if ($s.RamUsedPct -ne $null) {
         if ($s.RamUsedPct -ge 90) {
-            Add-Finding 'red' 'מערכת' ('זיכרון ה-RAM כמעט מלא: {0}% בשימוש' -f $s.RamUsedPct)
+            Add-Finding 'red' 'System' ('RAM is nearly full: {0}% used' -f $s.RamUsedPct)
         } elseif ($s.RamUsedPct -ge 80) {
-            Add-Finding 'amber' 'מערכת' ('זיכרון ה-RAM בשימוש גבוה: {0}%' -f $s.RamUsedPct)
+            Add-Finding 'amber' 'System' ('RAM usage is high: {0}%' -f $s.RamUsedPct)
         }
     }
 
     if ($s.UpTime -and $s.UpTime.TotalDays -ge 30) {
-        Add-Finding 'info' 'מערכת' ('המחשב דלוק ברצף {0} ימים, כדאי אתחול' -f $s.UpTime.Days)
+        Add-Finding 'info' 'System' ('The machine has been up {0} days, a restart is worthwhile' -f $s.UpTime.Days)
     }
 
     if (-not $s.IsAdmin) {
-        Add-Finding 'info' 'הרשאות' 'הכלי רץ ללא הרשאת מנהל: חלק מנתוני החומרה, ה-SMART והמאווררים לא יהיו זמינים'
+        Add-Finding 'info' 'Privileges' 'The tool is running without administrator rights: some hardware, SMART and fan data will be unavailable'
     }
 
     return $s
 }
 
 # ============================================================
-#  איסוף: אחסון
+#  Collect: storage
 # ============================================================
 
 function Collect-Storage {
@@ -453,48 +453,48 @@ function Collect-Storage {
         }
     }
 
-    # ממצאים
+    # Findings
     foreach ($v in $r.Volumes) {
         if ($v.Size -le 0) { continue }
-        # מחיצות מערכת ללא אות כונן (EFI/שחזור) אינן מעניינות את המשתמש ואינן ממצא
+        # System partitions without a drive letter (EFI/recovery) are noise, not findings
         if (-not $v.HasLetter) { continue }
         if ($v.UsedPct -ge 92) {
-            Add-Finding 'red' 'אחסון' ('כונן {0} כמעט מלא: {1}% בשימוש, פנוי {2}' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
+            Add-Finding 'red' 'Storage' ('Drive {0} is nearly full: {1}% used, {2} free' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
         } elseif ($v.UsedPct -ge 85) {
-            Add-Finding 'amber' 'אחסון' ('כונן {0} מתמלא: {1}% בשימוש, פנוי {2}' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
+            Add-Finding 'amber' 'Storage' ('Drive {0} is filling up: {1}% used, {2} free' -f $v.Letter, $v.UsedPct, (Fmt-Bytes $v.Free))
         }
         if ($v.Health -and $v.Health -ne 'Healthy' -and $v.Health -ne 'Unknown') {
-            Add-Finding 'red' 'אחסון' ('כונן {0} מדווח על מצב {1}' -f $v.Letter, $v.Health)
+            Add-Finding 'red' 'Storage' ('Drive {0} reports state {1}' -f $v.Letter, $v.Health)
         }
     }
 
     foreach ($d in $r.Disks) {
         if ($d.Health -and $d.Health -ne 'Healthy' -and $d.Health -ne 'Unknown') {
-            Add-Finding 'red' 'אחסון' ('דיסק {0} מדווח על מצב {1} ({2})' -f $d.Name, $d.Health, $d.OpStatus)
+            Add-Finding 'red' 'Storage' ('Disk {0} reports state {1} ({2})' -f $d.Name, $d.Health, $d.OpStatus)
         }
         if ($null -ne $d.Wear) {
             if ($d.Wear -ge 80) {
-                Add-Finding 'red' 'אחסון' ('דיסק {0}: שחיקה {1}% - הגיע לזמן החלפה' -f $d.Name, $d.Wear)
+                Add-Finding 'red' 'Storage' ('Disk {0}: {1}% wear - time to replace' -f $d.Name, $d.Wear)
             } elseif ($d.Wear -ge 60) {
-                Add-Finding 'amber' 'אחסון' ('דיסק {0}: שחיקה {1}% - כדאי לתכנן החלפה' -f $d.Name, $d.Wear)
+                Add-Finding 'amber' 'Storage' ('Disk {0}: {1}% wear - plan a replacement' -f $d.Name, $d.Wear)
             }
         }
         if ($null -ne $d.Temp -and $d.Temp -ge 70) {
-            Add-Finding 'amber' 'אחסון' ('דיסק {0} חם: {1}°C' -f $d.Name, $d.Temp)
+            Add-Finding 'amber' 'Storage' ('Disk {0} is hot: {1}°C' -f $d.Name, $d.Temp)
         }
         if ($null -ne $d.ReadErr -and $d.ReadErr -gt 0) {
-            Add-Finding 'amber' 'אחסון' ('דיסק {0}: {1} שגיאות קריאה' -f $d.Name, $d.ReadErr)
+            Add-Finding 'amber' 'Storage' ('Disk {0}: {1} read errors' -f $d.Name, $d.ReadErr)
         }
     }
 
     foreach ($sm in $r.Smart) {
         if ($sm.PredictFailure) {
-            Add-Finding 'red' 'אחסון' ('SMART מדווח על כשל צפוי בדיסק ({0})' -f $sm.Instance)
+            Add-Finding 'red' 'Storage' ('SMART reports a predicted disk failure ({0})' -f $sm.Instance)
         }
     }
 
     if ($r.Disks.Count -gt 0 -and $null -eq $r.Disks[0].Wear) {
-        $r.Note = 'נתוני שחיקה וטמפרטורה (Wear/Temperature) זמינים רק בהרצה כמנהל ועל דיסקים שחושפים את הנתון.'
+        $r.Note = 'Wear and temperature data are available only when running as admin, and only on disks that expose it.'
     } else {
         $r.Note = ''
     }
@@ -503,7 +503,7 @@ function Collect-Storage {
 }
 
 # ============================================================
-#  איסוף: חומרה
+#  Collect: hardware
 # ============================================================
 
 function Get-MemoryTypeName {
@@ -521,11 +521,11 @@ function Get-MemoryTypeName {
         30 = 'LPDDR4'
         34 = 'DDR5'
         35 = 'LPDDR5'
-        0  = 'לא ידוע'
+        0  = 'Unknown'
     }
     $k = [int]$Code
     if ($map.ContainsKey($k)) { return $map[$k] }
-    return ('סוג {0}' -f $k)
+    return ('Type {0}' -f $k)
 }
 
 function Get-FormFactorName {
@@ -536,38 +536,38 @@ function Get-FormFactorName {
         12 = 'SODIMM'
         13 = 'SRIMM'
         11 = 'RIMM'
-        0  = 'לא ידוע'
+        0  = 'Unknown'
     }
     $k = [int]$Code
     if ($map.ContainsKey($k)) { return $map[$k] }
-    return ('צורה {0}' -f $k)
+    return ('Shape {0}' -f $k)
 }
 
 function Get-PnpErrorName {
     param($Code)
     $map = @{
-        1  = 'התקן לא מוגדר נכון'
-        3  = 'דרייבר פגום'
-        10 = 'התקן לא מצליח לעלות'
-        12 = 'אין משאבים פנויים'
-        14 = 'צריך הפעלה מחדש'
-        18 = 'יש להתקין את הדרייבר מחדש'
-        19 = 'רישום פגום'
-        21 = 'מערכת ממתינה להסרה'
-        22 = 'התקן מושבת'
-        24 = 'התקן חסר או פגום'
-        28 = 'לא הותקן דרייבר'
-        31 = 'טעינת הדרייבר נכשלה'
-        32 = 'שירות הדרייבר מושבת'
-        37 = 'הדרייבר לא אותחל'
-        39 = 'הדרייבר פגום או חסר'
-        43 = 'התקן דיווח על תקלה'
-        45 = 'התקן לא מחובר כרגע'
+        1  = 'Device is misconfigured'
+        3  = 'Corrupt driver'
+        10 = 'Device fails to start'
+        12 = 'No free resources'
+        14 = 'Needs a restart'
+        18 = 'The driver needs to be reinstalled'
+        19 = 'Corrupt registry entry'
+        21 = 'System pending removal'
+        22 = 'Device disabled'
+        24 = 'Device missing or faulty'
+        28 = 'Driver not installed'
+        31 = 'Driver load failed'
+        32 = 'Driver service is disabled'
+        37 = 'Driver did not initialise'
+        39 = 'Driver is corrupt or missing'
+        43 = 'Device reported a fault'
+        45 = 'Device is currently disconnected'
     }
     $k = 0
     try { $k = [int]$Code } catch { return [string]$Code }
     if ($map.ContainsKey($k)) { return ('{0} ({1})' -f $map[$k], $k) }
-    return ('קוד שגיאה {0}' -f $k)
+    return ('Error code {0}' -f $k)
 }
 
 function Collect-Hardware {
@@ -696,7 +696,7 @@ function Collect-Hardware {
             Cycles      = $cycles
         }
         if ($wear -ne $null -and $wear -ge 30) {
-            Add-Finding 'amber' 'חומרה' ('בלאי סוללה {0}% - זמן הסוללה התקצר' -f $wear)
+            Add-Finding 'amber' 'Hardware' ('Battery wear {0}% - battery time is shorter' -f $wear)
         }
     }
 
@@ -714,12 +714,12 @@ function Collect-Hardware {
         foreach ($p in $h.ProblemDevices) {
             $lvl = 'amber'
             if ($p.Code -eq 28 -or $p.Code -eq 43 -or $p.Code -eq 10) { $lvl = 'red' }
-            Add-Finding $lvl 'התקנים' ('{0}: {1}' -f $p.Name, $p.Meaning)
+            Add-Finding $lvl 'Devices' ('{0}: {1}' -f $p.Name, $p.Meaning)
         }
     }
 
     if ($h.RamSlotsTotal -and $h.RamSlotsUsed -and $h.RamSlotsTotal -gt $h.RamSlotsUsed) {
-        Add-Finding 'info' 'חומרה' ('יש {0} חריצי זיכרון פנויים מתוך {1} - אפשר להרחיב RAM' -f ($h.RamSlotsTotal - $h.RamSlotsUsed), $h.RamSlotsTotal)
+        Add-Finding 'info' 'Hardware' ('{0} of {1} memory slots are free - RAM can be expanded' -f ($h.RamSlotsTotal - $h.RamSlotsUsed), $h.RamSlotsTotal)
     }
 
     return $h
@@ -727,7 +727,7 @@ function Collect-Hardware {
 
 
 # ============================================================
-#  איסוף: קירור ומאווררים
+#  Collect: cooling and fans
 # ============================================================
 
 function Collect-Cooling {
@@ -768,7 +768,7 @@ function Collect-Cooling {
     }
 
     if (-not $c.Available) {
-        # גיבוי: אזור טרמי של ACPI, לרוב לא מדויק אבל עדיף מכלום
+        # Fallback: ACPI thermal zone, usually imprecise but better than nothing
         $tz = $null
         try { $tz = Get-CimInstance -Namespace 'root/wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop } catch { $tz = $null }
         if ($tz) {
@@ -780,7 +780,7 @@ function Collect-Cooling {
                 if ($celsius -gt 0 -and $celsius -lt 120) {
                     $list += [pscustomobject]@{
                         Type  = 'Temperature'
-                        Name  = ('אזור טרמי ACPI {0}' -f $i)
+                        Name  = ('ACPI thermal zone {0}' -f $i)
                         Value = $celsius
                         Min   = $null
                         Max   = $null
@@ -800,32 +800,32 @@ function Collect-Cooling {
         $max = 0
         foreach ($t in $temps) { if ([double]$t.Value -gt $max) { $max = [double]$t.Value } }
         if ($max -ge 95) {
-            Add-Finding 'red' 'קירור' ('טמפרטורה גבוהה מאוד: {0}°C' -f $max)
+            Add-Finding 'red' 'Cooling' ('Temperature very high: {0}°C' -f $max)
         } elseif ($max -ge 85) {
-            Add-Finding 'amber' 'קירור' ('טמפרטורה גבוהה: {0}°C' -f $max)
+            Add-Finding 'amber' 'Cooling' ('High temperature: {0}°C' -f $max)
         }
         $fans = @($c.Sensors | Where-Object { $_.Type -eq 'Fan' })
         if ($fans.Count -gt 0) {
             $running = @($fans | Where-Object { $_.Value -and [double]$_.Value -gt 0 })
             if ($running.Count -eq 0 -and $max -ge 70) {
-                Add-Finding 'red' 'קירור' 'הטמפרטורה גבוהה ואף מאוורר לא מסתובב - לבדוק קירור'
+                Add-Finding 'red' 'Cooling' 'Temperature is high and no fan is spinning - check cooling'
             }
         }
     } else {
-        $c.Note = 'חיישני מאווררים וטמפרטורות לא זמינים. LibreHardwareMonitor לא רץ או שלא הופעל בו ספק WMI.'
-        Add-Finding 'info' 'קירור' 'מהירות מאווררים וטמפרטורות לא זמינות ללא LibreHardwareMonitor (אופציונלי)'
+        $c.Note = 'Fan and temperature sensors are unavailable. LibreHardwareMonitor is not running, or its WMI provider is not enabled.'
+        Add-Finding 'info' 'Cooling' 'Fan speeds and temperatures are unavailable without LibreHardwareMonitor (optional)'
     }
 
     return $c
 }
 
 # ============================================================
-#  איסוף: רשת
+#  Collect: network
 # ============================================================
 
-# מפענח את הפלט של "netsh wlan show interfaces".
-# מחפש לפי צורת הערך (אחוז, MAC, GHz, 802.11, Mbps) ולא לפי תווית,
-# כדי לעבוד גם כשה-Windows מציג תוויות בעברית.
+# Parses the output of "netsh wlan show interfaces".
+# Matches by value shape (percent, MAC, GHz, 802.11, Mbps) rather than by label,
+# so it also works when Windows shows the labels in another language.
 function ConvertFrom-NetshWlan {
     param([string[]]$Lines)
 
@@ -957,19 +957,19 @@ function Collect-Network {
         }
     }
 
-    # Wi-Fi: פלט netsh מפוענח לפי צורת הערך, לא לפי תווית - עובד גם ב-Windows עברי
+    # Wi-Fi: netsh output is parsed by value shape, not by label - works on localized Windows too
     $wlan = Try-Collect { & netsh wlan show interfaces } 'netsh wlan'
     if ($wlan) {
         $wifi = ConvertFrom-NetshWlan -Lines @($wlan)
         if ($wifi) {
             $n.Wifi = $wifi
             if ($null -ne $wifi.Signal -and $wifi.Signal -lt 40) {
-                Add-Finding 'amber' 'רשת' ('קליטת Wi-Fi חלשה: {0}% ({1})' -f $wifi.Signal, $wifi.Ssid)
+                Add-Finding 'amber' 'Network' ('Weak Wi-Fi signal: {0}% ({1})' -f $wifi.Signal, $wifi.Ssid)
             }
         }
     }
 
-    # בדיקות תקלות
+    # Troubleshooting checks
     $gateway = ''
     foreach ($cfg in $n.IpConfigs) {
         if ($cfg.Gateway -and $cfg.Gateway -ne '') { $gateway = ($cfg.Gateway -split ',')[0].Trim(); break }
@@ -979,14 +979,14 @@ function Collect-Network {
         $ok = $false
         try { $ok = [bool](Test-Connection -ComputerName $gateway -Count 1 -Quiet -ErrorAction Stop) } catch { $ok = $false }
         $n.Checks += [pscustomobject]@{
-            Name   = 'שער ברירת מחדל'
+            Name   = 'Default gateway'
             Target = $gateway
             Ok     = $ok
             Detail = 'ping'
         }
-        if (-not $ok) { Add-Finding 'red' 'רשת' ('אין תגובה מהראוטר/שער ({0})' -f $gateway) }
+        if (-not $ok) { Add-Finding 'red' 'Network' ('No response from the router/gateway ({0})' -f $gateway) }
     } else {
-        $n.Checks += [pscustomobject]@{ Name = 'שער ברירת מחדל'; Target = '-'; Ok = $false; Detail = 'לא הוגדר שער' }
+        $n.Checks += [pscustomobject]@{ Name = 'Default gateway'; Target = '-'; Ok = $false; Detail = 'No gateway configured' }
     }
 
     $dnsOk = $false
@@ -999,27 +999,27 @@ function Collect-Network {
         if ($res -and $res.Count -gt 0) { $dnsOk = $true }
     } catch { $dnsOk = $false }
     $n.Checks += [pscustomobject]@{
-        Name   = 'פתרון שמות (DNS)'
+        Name   = 'Name resolution (DNS)'
         Target = 'www.microsoft.com'
         Ok     = $dnsOk
-        Detail = ('{0} מ"ש' -f $dnsMs)
+        Detail = ('{0} ms' -f $dnsMs)
     }
-    if (-not $dnsOk) { Add-Finding 'red' 'רשת' 'פתרון שמות DNS נכשל - אין גלישה גם אם יש חיבור' }
+    if (-not $dnsOk) { Add-Finding 'red' 'Network' 'DNS resolution failed - no browsing even though there is a connection' }
 
     $tcp = Test-TcpPort -TargetHost '1.1.1.1' -Port 443 -TimeoutMs 2000
     $n.Checks += [pscustomobject]@{
-        Name   = 'יציאה לאינטרנט'
+        Name   = 'Internet egress'
         Target = '1.1.1.1:443'
         Ok     = $tcp.Ok
-        Detail = ('{0} מ"ש' -f $tcp.Ms)
+        Detail = ('{0} ms' -f $tcp.Ms)
     }
-    if (-not $tcp.Ok) { Add-Finding 'red' 'רשת' 'אין יציאה לאינטרנט (TCP 443 ל-1.1.1.1 נכשל)' }
+    if (-not $tcp.Ok) { Add-Finding 'red' 'Network' 'No internet egress (TCP 443 to 1.1.1.1 failed)' }
 
     return $n
 }
 
 # ============================================================
-#  איסוף: שימוש יישומים
+#  Collect: app usage
 # ============================================================
 
 function Collect-Apps {
@@ -1126,8 +1126,8 @@ function Collect-All {
     $script:Collected = @{ System = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
 }
 
-# איסוף מדורג: כל שלב נאסף בנפרד כדי שהממשק יראה כרטיסים מוכנים תוך כדי,
-# במקום מסך ריק עד סוף האיסוף.
+# Staged collection: each stage is collected separately so the UI shows cards as they fill,
+# instead of an empty screen until the end.
 function Start-Collect {
     Clear-CimCache
     $script:Findings.Clear()
@@ -1163,22 +1163,22 @@ function Collect-Stage {
 }
 
 # ============================================================
-#  מודל JSON לממשק
+#  JSON model for the UI
 # ============================================================
 
 function Get-AreaStatus {
-    $areas = @('מערכת', 'אחסון', 'חומרה', 'התקנים', 'קירור', 'רשת', 'אבטחה', 'עדכונים', 'אתחול', 'שירותים')
+    $areas = @('System', 'Storage', 'Hardware', 'Devices', 'Cooling', 'Network', 'Security', 'Updates', 'Boot', 'Services')
     $out = @()
     foreach ($a in $areas) {
         $lvl = 'green'
-        $label = 'תקין'
+        $label = 'OK'
         foreach ($f in @($script:Findings)) {
             if ($f.Area -ne $a) { continue }
             if ($f.Level -eq 'red') { $lvl = 'red' }
             elseif ($f.Level -eq 'amber' -and $lvl -ne 'red') { $lvl = 'amber' }
         }
-        if ($lvl -eq 'red') { $label = 'דחוף' }
-        elseif ($lvl -eq 'amber') { $label = 'לבדיקה' }
+        if ($lvl -eq 'red') { $label = 'Urgent' }
+        elseif ($lvl -eq 'amber') { $label = 'Check' }
         $out += [ordered]@{ name = $a; level = $lvl; label = $label }
     }
     return $out
@@ -1220,11 +1220,11 @@ function Build-ModelJson {
     $meta.stamp = (Get-Date).ToString('dd/MM/yyyy HH:mm')
     $meta.version = $script:Version
     if ($sto) {
-        $worst = 'תקין'
+        $worst = 'OK'
         foreach ($dk in $sto.Disks) {
             $h = Get-HealthName $dk.Health
-            if ($h -ne 'תקין' -and $h -ne 'לא ידוע') { $worst = $h }
-            if ($null -ne $dk.Wear -and $dk.Wear -ge 60) { $worst = ('שחיקה ' + [string]$dk.Wear + '%') }
+            if ($h -ne 'OK' -and $h -ne 'Unknown') { $worst = $h }
+            if ($null -ne $dk.Wear -and $dk.Wear -ge 60) { $worst = ('Wear ' + [string]$dk.Wear + '%') }
         }
         $meta.storage = $worst
     }
@@ -1280,7 +1280,7 @@ function Build-ModelJson {
         $hwo = [ordered]@{ ram = $ram; gpus = $gpus; nics = $nics; problems = $probs; battery = $battery }
         if ($hw.Cpu) {
             $hwo.cpu = $hw.Cpu.Name
-            $hwo.cores = ([string]$hw.Cpu.Cores + ' ליבות / ' + [string]$hw.Cpu.Threads + ' תהליכונים')
+            $hwo.cores = ([string]$hw.Cpu.Cores + ' cores / ' + [string]$hw.Cpu.Threads + ' threads')
             $hwo.mhz = $hw.Cpu.MaxClockMHz
         }
         if ($hw.Board) { $hwo.board = ($hw.Board.Manufacturer + ' ' + $hw.Board.Product) }
@@ -1288,7 +1288,7 @@ function Build-ModelJson {
             $hwo.bios = ($hw.Bios.Manufacturer + ' ' + $hw.Bios.Version)
             $hwo.biosDate = (Fmt-DateOnly $hw.Bios.ReleaseDate)
         }
-        if ($hw.RamSlotsTotal) { $hwo.ramSlots = ([string]$hw.RamSlotsUsed + ' בשימוש מתוך ' + [string]$hw.RamSlotsTotal) }
+        if ($hw.RamSlotsTotal) { $hwo.ramSlots = ([string]$hw.RamSlotsUsed + ' used of ' + [string]$hw.RamSlotsTotal) }
         $model.hardware = $hwo
     }
 
@@ -1376,7 +1376,7 @@ function Build-LiveJson {
     return ($live | ConvertTo-Json -Depth 5 -Compress)
 }
 
-# מפענח פלט tracert לפי צורה: מספר קפיצה, זמנים ב-ms, כתובת IPv4/IPv6 או שם.
+# Parses tracert output by shape: hop number, times in ms, IPv4/IPv6 address or hostname.
 function ConvertFrom-Tracert {
     param([string[]]$Lines)
 
@@ -1411,7 +1411,7 @@ function Get-RouteJson {
 }
 
 # ============================================================
-#  מדדים חיים (לממשק)
+#  Live metrics (for the UI)
 # ============================================================
 
 $script:LiveState = @{ Rx = $null; Tx = $null; At = $null }
@@ -1468,7 +1468,7 @@ function Get-LiveSnapshot {
 }
 
 # ============================================================
-#  דוח HTML
+#  HTML report
 # ============================================================
 
 function Html-Table {
@@ -1485,7 +1485,7 @@ function Html-Table {
     $rowCount = 0
     if ($Rows) { $rowCount = @($Rows).Count }
     if ($rowCount -eq 0) {
-        $null = $out.Add('<tr><td class="empty" colspan="' + [string]$Headers.Count + '">אין נתונים להצגה</td></tr>')
+        $null = $out.Add('<tr><td class="empty" colspan="' + [string]$Headers.Count + '">No data to show</td></tr>')
     } else {
         foreach ($row in $Rows) {
             $null = $out.Add('<tr>')
@@ -1668,7 +1668,7 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
     $null = $p.Add('<head>')
     $null = $p.Add('<meta charset="utf-8">')
     $null = $p.Add('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    $title = 'דוח מצב מחשב'
+    $title = 'Computer status report'
     if ($sys -and $sys.ComputerName) { $title = $title + ' - ' + $sys.ComputerName }
     $null = $p.Add('<title>' + (Esc $title) + '</title>')
     $null = $p.Add('<style>')
@@ -1677,9 +1677,9 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
     $null = $p.Add('</head>')
     $null = $p.Add('<body><div class="wrap">')
 
-    # כותרת
+    # Header
     $null = $p.Add('<header class="top">')
-    $null = $p.Add('<h1>דוח מצב מחשב</h1>')
+    $null = $p.Add('<h1>Computer status report</h1>')
     $machine = ''
     if ($sys) { $machine = [string]$sys.ComputerName }
     $stamp = ''
@@ -1687,44 +1687,44 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
     $null = $p.Add('<div class="meta">' + (Esc $machine) + ' | ' + (Esc $stamp) + '</div>')
     $null = $p.Add('<div class="badges">')
     if ($sys) {
-        $null = $p.Add('<span class="badge">' + (Esc ('משתמש: ' + $sys.UserName)) + '</span>')
+        $null = $p.Add('<span class="badge">' + (Esc ('User: ' + $sys.UserName)) + '</span>')
         $null = $p.Add('<span class="badge">' + (Esc ('Windows ' + $sys.OsCaption)) + '</span>')
         if ($sys.IsAdmin) {
-            $null = $p.Add('<span class="badge">רץ כמנהל</span>')
+            $null = $p.Add('<span class="badge">running as admin</span>')
         } else {
-            $null = $p.Add('<span class="badge">ללא הרשאת מנהל</span>')
+            $null = $p.Add('<span class="badge">no admin rights</span>')
         }
     }
-    $null = $p.Add('<span class="badge">קריאה בלבד</span>')
+    $null = $p.Add('<span class="badge">read-only</span>')
     $null = $p.Add('</div>')
     $null = $p.Add('</header>')
 
-    # שורה תחתונה
+    # Bottom line
     $findings = @(Get-SortedFindings)
     $null = $p.Add('<section>')
-    $null = $p.Add('<h2><span class="num">1</span> שורה תחתונה</h2>')
-    $null = $p.Add('<p class="sub">הדברים שדורשים תשומת לב, מהחמור לקל. כל השאר תקין.</p>')
+    $null = $p.Add('<h2><span class="num">1</span> Bottom line</h2>')
+    $null = $p.Add('<p class="sub">Things that need attention, most severe first. Everything else is fine.</p>')
     if ($findings.Count -eq 0) {
-        $null = $p.Add('<div class="clean">לא נמצאו ממצאים. הכוננים, הזיכרון, הקירור והרשת נראים תקינים.</div>')
+        $null = $p.Add('<div class="clean">No findings. Disks, memory, cooling and network look healthy.</div>')
     } else {
         $rows = @()
         foreach ($f in $findings) {
             $lvl = $f.Level
-            $label = 'מידע'
-            if ($lvl -eq 'red') { $label = 'דחוף' }
-            elseif ($lvl -eq 'amber') { $label = 'לבדיקה' }
-            elseif ($lvl -eq 'green') { $label = 'תקין' }
+            $label = 'Info'
+            if ($lvl -eq 'red') { $label = 'Urgent' }
+            elseif ($lvl -eq 'amber') { $label = 'Check' }
+            elseif ($lvl -eq 'green') { $label = 'OK' }
             $rows += , @((Chip $lvl $label), (Esc $f.Area), (Esc $f.Text))
         }
-        $null = $p.Add((Html-Table -Headers @('דחיפות', 'נושא', 'ממצא') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Severity', 'Area', 'Finding') -Rows $rows))
     }
     $null = $p.Add('</section>')
 
-    # מדדים עכשיווייים
+    # Current metrics
     $live = Get-LiveSnapshot
     $null = $p.Add('<section>')
-    $null = $p.Add('<h2><span class="num">2</span> מצב עכשיו</h2>')
-    $null = $p.Add('<p class="sub">דגימה רגעית בזמן יצירת הדוח.</p>')
+    $null = $p.Add('<h2><span class="num">2</span> Status now</h2>')
+    $null = $p.Add('<p class="sub">A snapshot taken while the report was generated.</p>')
     $null = $p.Add('<div class="kpis">')
     $cpuText = '-'
     if ($null -ne $live.CpuPct) { $cpuText = [string]$live.CpuPct + '%' }
@@ -1734,43 +1734,43 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
     if ($null -ne $live.DiskPct) { $diskText = [string]$live.DiskPct + '%' }
     $netText = '-'
     if ($null -ne $live.NetRx) { $netText = (Ltr ('{0} / {1} KB/s' -f $live.NetRx, $live.NetTx)) }
-    $null = $p.Add((Html-Kpi 'עומס מעבד' $cpuText))
-    $null = $p.Add((Html-Kpi 'זיכרון בשימוש' $ramText))
-    $null = $p.Add((Html-Kpi 'פעילות דיסק' $diskText))
-    $null = $p.Add((Html-Kpi 'רשת (הורדה/העלאה)' $netText))
+    $null = $p.Add((Html-Kpi 'CPU load' $cpuText))
+    $null = $p.Add((Html-Kpi 'Memory used' $ramText))
+    $null = $p.Add((Html-Kpi 'Disk activity' $diskText))
+    $null = $p.Add((Html-Kpi 'Network (download/upload)' $netText))
     if ($sys) {
-        $null = $p.Add((Html-Kpi 'זמן מאתחול' (Fmt-UptimeShort $sys.UpTime)))
+        $null = $p.Add((Html-Kpi 'Uptime' (Fmt-UptimeShort $sys.UpTime)))
     }
     $null = $p.Add('</div>')
     $null = $p.Add('</section>')
 
-    # מערכת
+    # System
     if ($sys) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">3</span> מערכת</h2>')
+        $null = $p.Add('<h2><span class="num">3</span> System</h2>')
         $rows = @()
-        $rows += , @('שם מחשב', (Esc $sys.ComputerName))
-        $rows += , @('משתמש', (Esc ($sys.UserDomain + '\' + $sys.UserName)))
-        $rows += , @('מערכת הפעלה', (Esc ($sys.OsCaption + ' ' + $sys.DisplayVersion)))
-        $rows += , @('גרסה ובנייה', (Esc ('Windows ' + $sys.OsVersion + ' / ' + $sys.OsBuild)))
-        $rows += , @('ארכיטקטורה', (Esc $sys.OsArch))
-        $rows += , @('יצרן ודגם', (Esc (([string]$sys.Manufacturer + ' ' + [string]$sys.Model).Trim())))
-        $rows += , @('מעבדים לוגיים', (Esc ([string]$sys.LogicalProcessors)))
-        $rows += , @('זיכרון פיזי', (Esc (Fmt-Bytes $sys.TotalRam)))
-        $rows += , @('זיכרון פנוי', (Esc (Fmt-Bytes $sys.FreeRam)))
-        $rows += , @('זמן מאתחול', (Esc (Fmt-Uptime $sys.UpTime)))
-        $rows += , @('תאריך התקנה', (Esc (Fmt-Date $sys.InstallDate)))
-        $rows += , @('אזור זמן', (Esc $sys.TimeZone))
-        $rows += , @('גרסת PowerShell', (Esc $sys.PsVersion))
-        $null = $p.Add((Html-Table -Headers @('שדה', 'ערך') -Rows $rows))
+        $rows += , @('Computer name', (Esc $sys.ComputerName))
+        $rows += , @('User', (Esc ($sys.UserDomain + '\' + $sys.UserName)))
+        $rows += , @('Operating system', (Esc ($sys.OsCaption + ' ' + $sys.DisplayVersion)))
+        $rows += , @('Version and build', (Esc ('Windows ' + $sys.OsVersion + ' / ' + $sys.OsBuild)))
+        $rows += , @('Architecture', (Esc $sys.OsArch))
+        $rows += , @('Vendor and model', (Esc (([string]$sys.Manufacturer + ' ' + [string]$sys.Model).Trim())))
+        $rows += , @('Logical processors', (Esc ([string]$sys.LogicalProcessors)))
+        $rows += , @('Physical memory', (Esc (Fmt-Bytes $sys.TotalRam)))
+        $rows += , @('Free memory', (Esc (Fmt-Bytes $sys.FreeRam)))
+        $rows += , @('Uptime', (Esc (Fmt-Uptime $sys.UpTime)))
+        $rows += , @('Install date', (Esc (Fmt-Date $sys.InstallDate)))
+        $rows += , @('Time zone', (Esc $sys.TimeZone))
+        $rows += , @('PowerShell version', (Esc $sys.PsVersion))
+        $null = $p.Add((Html-Table -Headers @('Field', 'Value') -Rows $rows))
         $null = $p.Add('</section>')
     }
 
-    # אחסון
+    # Storage
     if ($sto) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">4</span> אחסון</h2>')
-        $null = $p.Add('<p class="sub">נפח פנוי, מצב בריאות, שחיקה וטמפרטורה של הכוננים.</p>')
+        $null = $p.Add('<h2><span class="num">4</span> Storage</h2>')
+        $null = $p.Add('<p class="sub">Free space, health, wear and temperature of the disks.</p>')
         $rows = @()
         $hidden = 0
         foreach ($v in $sto.Volumes) {
@@ -1784,9 +1784,9 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 ((Esc ([string]$v.UsedPct + '%')) + (Bar $v.UsedPct))
             )
         }
-        $null = $p.Add((Html-Table -Headers @('כונן', 'תווית', 'מערכת קבצים', 'נפח', 'פנוי', 'בשימוש') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Drive', 'Label', 'File system', 'Size', 'Free', 'Used') -Rows $rows))
         if ($hidden -gt 0) {
-            $null = $p.Add('<p class="sub">' + $hidden + ' מחיצות מערכת ללא אות כונן (EFI/שחזור) אינן מוצגות בדוח.</p>')
+            $null = $p.Add('<p class="sub">' + $hidden + ' system partitions without a drive letter (EFI/recovery) are not shown in the report.</p>')
         }
         $diskRows = @()
         foreach ($dk in $sto.Disks) {
@@ -1795,7 +1795,7 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
             $tempText = '-'
             if ($null -ne $dk.Temp) { $tempText = (Ltr ([string]$dk.Temp + '°C')) }
             $hoursText = '-'
-            if ($null -ne $dk.Hours) { $hoursText = (Fmt-Num $dk.Hours 0 'שעות') }
+            if ($null -ne $dk.Hours) { $hoursText = (Fmt-Num $dk.Hours 0 'Hours') }
             $health = Get-HealthName $dk.Health
             $diskRows += , @(
                 (Esc $dk.Name),
@@ -1808,49 +1808,49 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc $hoursText)
             )
         }
-        $null = $p.Add((Html-Table -Headers @('דיסק', 'סוג', 'ממשק', 'נפח', 'בריאות', 'שחיקה', 'טמפרטורה', 'שעות עבודה') -Rows $diskRows -Note $sto.Note))
+        $null = $p.Add((Html-Table -Headers @('Disk', 'Type', 'Bus', 'Size', 'Health', 'Wear', 'Temperature', 'Power-on hours') -Rows $diskRows -Note $sto.Note))
         if ($sto.Smart -and @($sto.Smart).Count -gt 0) {
             $srows = @()
             foreach ($sm in $sto.Smart) {
-                $txt = 'לא צפוי כשל'
+                $txt = 'No predicted failure'
                 $lvl = 'green'
-                if ($sm.PredictFailure) { $txt = 'צפוי כשל'; $lvl = 'red' }
+                if ($sm.PredictFailure) { $txt = 'Failure predicted'; $lvl = 'red' }
                 $srows += , @((Esc $sm.Instance), (Chip $lvl $txt))
             }
-            $null = $p.Add((Html-Table -Headers @('התקן', 'SMART') -Rows $srows))
+            $null = $p.Add((Html-Table -Headers @('Device', 'SMART') -Rows $srows))
         }
         $null = $p.Add('</section>')
     }
 
-    # חומרה
+    # Hardware
     if ($hw) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">5</span> חומרה</h2>')
+        $null = $p.Add('<h2><span class="num">5</span> Hardware</h2>')
         $rows = @()
         if ($hw.Cpu) {
-            $rows += , @('מעבד', (Esc $hw.Cpu.Name))
-            $rows += , @('ליבות / תהליכונים', (Esc ([string]$hw.Cpu.Cores + ' / ' + [string]$hw.Cpu.Threads)))
-            $rows += , @('מהירות מקסימלית', (Esc (Ltr ([string]$hw.Cpu.MaxClockMHz + ' MHz'))))
-            $rows += , @('מארז', (Esc $hw.Cpu.Socket))
+            $rows += , @('CPU', (Esc $hw.Cpu.Name))
+            $rows += , @('Cores / threads', (Esc ([string]$hw.Cpu.Cores + ' / ' + [string]$hw.Cpu.Threads)))
+            $rows += , @('Max speed', (Esc (Ltr ([string]$hw.Cpu.MaxClockMHz + ' MHz'))))
+            $rows += , @('Chassis', (Esc $hw.Cpu.Socket))
         }
         if ($hw.Board) {
-            $rows += , @('לוח אם', (Esc ($hw.Board.Manufacturer + ' ' + $hw.Board.Product)))
+            $rows += , @('Motherboard', (Esc ($hw.Board.Manufacturer + ' ' + $hw.Board.Product)))
         }
         if ($hw.Bios) {
             $rows += , @('BIOS', (Esc ($hw.Bios.Manufacturer + ' ' + $hw.Bios.Version)))
-            $rows += , @('תאריך BIOS', (Esc (Fmt-Date $hw.Bios.ReleaseDate)))
+            $rows += , @('BIOS date', (Esc (Fmt-Date $hw.Bios.ReleaseDate)))
         }
-        if ($hw.SystemModel) { $rows += , @('דגם המערכת', (Esc $hw.SystemModel)) }
+        if ($hw.SystemModel) { $rows += , @('System model', (Esc $hw.SystemModel)) }
         if ($hw.RamSlotsTotal) {
-            $rows += , @('חריצי זיכרון', (Esc ([string]$hw.RamSlotsUsed + ' בשימוש מתוך ' + [string]$hw.RamSlotsTotal)))
+            $rows += , @('Memory slots', (Esc ([string]$hw.RamSlotsUsed + ' used of ' + [string]$hw.RamSlotsTotal)))
         }
         if ($hw.Battery) {
-            $wearText = 'לא זמין'
+            $wearText = 'Unavailable'
             if ($null -ne $hw.Battery.WearPct) { $wearText = [string]$hw.Battery.WearPct + '%' }
-            $rows += , @('סוללה', (Esc ('טעינה ' + [string]$hw.Battery.ChargePct + '% | בלאי ' + $wearText)))
-            if ($hw.Battery.Cycles) { $rows += , @('מחזורי טעינה', (Esc ([string]$hw.Battery.Cycles))) }
+            $rows += , @('Battery', (Esc ('Charge ' + [string]$hw.Battery.ChargePct + '% | wear ' + $wearText)))
+            if ($hw.Battery.Cycles) { $rows += , @('Charge cycles', (Esc ([string]$hw.Battery.Cycles))) }
         }
-        $null = $p.Add((Html-Table -Headers @('שדה', 'ערך') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Field', 'Value') -Rows $rows))
 
         $rrows = @()
         foreach ($m in $hw.RamModules) {
@@ -1863,7 +1863,7 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc $m.PartNumber)
             )
         }
-        $null = $p.Add((Html-Table -Headers @('חריץ', 'נפח', 'סוג', 'מהירות', 'יצרן', 'מק"ט') -Rows $rrows))
+        $null = $p.Add((Html-Table -Headers @('Slot', 'Size', 'Type', 'Speed', 'Vendor', 'Part number') -Rows $rrows))
 
         $grows = @()
         foreach ($g in $hw.Gpus) {
@@ -1875,12 +1875,12 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc (Ltr $g.Resolution))
             )
         }
-        $null = $p.Add((Html-Table -Headers @('כרטיס גרפי', 'גרסת דרייבר', 'תאריך דרייבר', 'זיכרון', 'רזולוציה') -Rows $grows))
+        $null = $p.Add((Html-Table -Headers @('Graphics card', 'Driver version', 'Driver date', 'Memory', 'Resolution') -Rows $grows))
 
         $nrows = @()
         foreach ($nc in $hw.Nics) {
-            $enabled = 'לא'
-            if ($nc.NetEnabled) { $enabled = 'כן' }
+            $enabled = 'No'
+            if ($nc.NetEnabled) { $enabled = 'Yes' }
             $nrows += , @(
                 (Esc $nc.Name),
                 (Esc $nc.Mac),
@@ -1888,31 +1888,31 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc $nc.Type)
             )
         }
-        $null = $p.Add((Html-Table -Headers @('כרטיס רשת', 'כתובת MAC', 'מחובר', 'סוג') -Rows $nrows))
+        $null = $p.Add((Html-Table -Headers @('Network card', 'MAC address', 'Connected', 'Type') -Rows $nrows))
 
         $prows = @()
         foreach ($pd in $hw.ProblemDevices) {
             $lvl = 'amber'
             if ($pd.Code -eq 28 -or $pd.Code -eq 43 -or $pd.Code -eq 10) { $lvl = 'red' }
-            $prows += , @((Esc $pd.Name), (Esc $pd.Class), (Esc $pd.Meaning), (Chip $lvl ('קוד ' + [string]$pd.Code)))
+            $prows += , @((Esc $pd.Name), (Esc $pd.Class), (Esc $pd.Meaning), (Chip $lvl ('Code ' + [string]$pd.Code)))
         }
-        $null = $p.Add((Html-Table -Headers @('התקן', 'מחלקה', 'משמעות', 'קוד') -Rows $prows -Note 'התקנים עם קוד שגיאה שונים מאפס. לרוב מדובר בדרייבר חסר.'))
+        $null = $p.Add((Html-Table -Headers @('Device', 'Class', 'Meaning', 'Code') -Rows $prows -Note 'Devices report a non-zero error code. Usually that means a missing driver.'))
         $null = $p.Add('</section>')
     }
 
-    # קירור
+    # Cooling
     if ($coo) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">6</span> קירור ומאווררים</h2>')
+        $null = $p.Add('<h2><span class="num">6</span> Cooling and fans</h2>')
         if ($coo.Available) {
-            $null = $p.Add('<p class="sub">' + (Esc ('מקור הנתונים: ' + $coo.Source)) + '</p>')
+            $null = $p.Add('<p class="sub">' + (Esc ('Data source: ' + $coo.Source)) + '</p>')
             $rows = @()
             foreach ($s in $coo.Sensors) {
                 $typeName = $s.Type
-                if ($typeName -eq 'Temperature') { $typeName = 'טמפרטורה' }
-                elseif ($typeName -eq 'Fan') { $typeName = 'מאוורר' }
-                elseif ($typeName -eq 'Power') { $typeName = 'הספק' }
-                elseif ($typeName -eq 'Load') { $typeName = 'עומס' }
+                if ($typeName -eq 'Temperature') { $typeName = 'Temperature' }
+                elseif ($typeName -eq 'Fan') { $typeName = 'Fan' }
+                elseif ($typeName -eq 'Power') { $typeName = 'Power supply' }
+                elseif ($typeName -eq 'Load') { $typeName = 'Load' }
                 $unit = ''
                 if ($s.Type -eq 'Temperature') { $unit = '°C' }
                 elseif ($s.Type -eq 'Fan') { $unit = 'RPM' }
@@ -1920,32 +1920,32 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 elseif ($s.Type -eq 'Load') { $unit = '%' }
                 $rows += , @((Esc $typeName), (Esc $s.Name), (Esc (Fmt-SensorValue $s.Value $unit)))
             }
-            $null = $p.Add((Html-Table -Headers @('סוג', 'חיישן', 'ערך') -Rows $rows))
+            $null = $p.Add((Html-Table -Headers @('Type', 'Sensor', 'Value') -Rows $rows))
         } else {
-            $null = $p.Add('<p class="sub">מהירות מאווררים וטמפרטורות מדויקות דורשות כלי חיישנים חיצוני.</p>')
+            $null = $p.Add('<p class="sub">Fan speeds and accurate temperatures need an external sensor tool.</p>')
             $null = $p.Add('<div class="callout warn">')
-            $null = $p.Add('<strong>איך מפעילים:</strong><br>')
-            $null = $p.Add('1. מורידים את LibreHardwareMonitor מהמקור הרשמי בלבד: <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases">github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases</a><br>')
-            $null = $p.Add('2. מריצים את התוכנה כמנהל ומשאירים אותה פתוחה.<br>')
-            $null = $p.Add('3. אם יש בתפריט Options אפשרות WMI Provider, מפעילים אותה.<br>')
-            $null = $p.Add('4. מריצים את הכלי הזה שוב. אין הורדה או התקנה מצד הכלי.')
+            $null = $p.Add('<strong>How to enable:</strong><br>')
+            $null = $p.Add('1. Download LibreHardwareMonitor from the official source only: <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases">github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases</a><br>')
+            $null = $p.Add('2. Run the software as admin and leave it open.<br>')
+            $null = $p.Add('3. If the Options menu has a WMI Provider entry, enable it.<br>')
+            $null = $p.Add('4. Run this tool again. The tool itself downloads and installs nothing.')
             $null = $p.Add('</div>')
         }
         $null = $p.Add('</section>')
     }
 
-    # רשת
+    # Network
     if ($net) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">7</span> רשת</h2>')
+        $null = $p.Add('<h2><span class="num">7</span> Network</h2>')
         $crows = @()
         foreach ($chk in $net.Checks) {
             $lvl = 'red'
-            $txt = 'נכשל'
-            if ($chk.Ok) { $lvl = 'green'; $txt = 'תקין' }
+            $txt = 'Failed'
+            if ($chk.Ok) { $lvl = 'green'; $txt = 'OK' }
             $crows += , @((Esc $chk.Name), (Esc $chk.Target), (Chip $lvl $txt), (Esc $chk.Detail))
         }
-        $null = $p.Add((Html-Table -Headers @('בדיקה', 'יעד', 'תוצאה', 'פירוט') -Rows $crows))
+        $null = $p.Add((Html-Table -Headers @('Check', 'Target', 'Result', 'Details') -Rows $crows))
 
         $arows = @()
         foreach ($a in $net.Adapters) {
@@ -1957,7 +1957,7 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc $a.Mac)
             )
         }
-        $null = $p.Add((Html-Table -Headers @('מתאם', 'תיאור', 'מצב', 'מהירות', 'MAC') -Rows $arows))
+        $null = $p.Add((Html-Table -Headers @('Adapter', 'Description', 'Status', 'Speed', 'MAC') -Rows $arows))
 
         $irows = @()
         foreach ($ic in $net.IpConfigs) {
@@ -1968,64 +1968,64 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
                 (Esc $ic.Dns)
             )
         }
-        $null = $p.Add((Html-Table -Headers @('מתאם', 'כתובת IP', 'שער', 'שרתי DNS') -Rows $irows))
+        $null = $p.Add((Html-Table -Headers @('Adapter', 'IP address', 'Gateway', 'DNS servers') -Rows $irows))
 
         if ($net.Wifi) {
             $null = $p.Add('<div class="callout">')
-            $null = $p.Add('<strong>Wi-Fi:</strong> ' + (Esc $net.Wifi.Ssid) + ' | קליטה ' + (Esc ([string]$net.Wifi.Signal + '%')) + ' | ' + (Esc $net.Wifi.Radio) + ' | ' + (Esc $net.Wifi.Auth))
+            $null = $p.Add('<strong>Wi-Fi:</strong> ' + (Esc $net.Wifi.Ssid) + ' | signal ' + (Esc ([string]$net.Wifi.Signal + '%')) + ' | ' + (Esc $net.Wifi.Radio) + ' | ' + (Esc $net.Wifi.Auth))
             $null = $p.Add('</div>')
         }
-        $null = $p.Add('<p class="note">' + (Esc ('תעבורה מצטברת מאז האתחול: הורדה ' + (Fmt-Bytes $net.TotalRx) + ', העלאה ' + (Fmt-Bytes $net.TotalTx))) + '</p>')
+        $null = $p.Add('<p class="note">' + (Esc ('Cumulative traffic since boot: download ' + (Fmt-Bytes $net.TotalRx) + ', upload ' + (Fmt-Bytes $net.TotalTx))) + '</p>')
         $null = $p.Add('</section>')
     }
 
-    # יישומים
+    # Apps
     if ($app) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">8</span> יישומים</h2>')
-        $null = $p.Add('<p class="sub">' + (Esc ('חיבורי TCP כרגע: ' + [string]$app.TotalTcp + ' (פעילים ' + [string]$app.Established + ', בהאזנה ' + [string]$app.Listening + ')')) + '</p>')
+        $null = $p.Add('<h2><span class="num">8</span> Apps</h2>')
+        $null = $p.Add('<p class="sub">' + (Esc ('TCP connections now: ' + [string]$app.TotalTcp + ' (active ' + [string]$app.Established + ', listening ' + [string]$app.Listening + ')')) + '</p>')
         $rows = @()
         foreach ($r in $app.Cpu) {
             $rows += , @((Esc $r.Name), (Esc ([string]$r.Pid)), (Esc ((Fmt-Num $r.Cpu 1) + '%')))
         }
-        $null = $p.Add((Html-Table -Headers @('תהליך', 'PID', 'מעבד') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Process', 'PID', 'CPU') -Rows $rows))
 
         $rows = @()
         foreach ($r in $app.Mem) {
             $rows += , @((Esc $r.Name), (Esc ([string]$r.Pid)), (Esc (Ltr ((Fmt-Num $r.MemMB 0) + ' MB'))))
         }
-        $null = $p.Add((Html-Table -Headers @('תהליך', 'PID', 'זיכרון') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Process', 'PID', 'Memory') -Rows $rows))
 
         $rows = @()
         foreach ($r in $app.Disk) {
             $rows += , @((Esc $r.Name), (Esc ([string]$r.Pid)), (Esc (Ltr ((Fmt-Num $r.DiskMBs 2) + ' MB/s'))))
         }
-        $null = $p.Add((Html-Table -Headers @('תהליך', 'PID', 'דיסק') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Process', 'PID', 'Disk') -Rows $rows))
 
         $rows = @()
         foreach ($r in $app.Net) {
             $rows += , @((Esc $r.Name), (Esc ([string]$r.Pid)), (Esc ([string]$r.Total)), (Esc ([string]$r.Established)), (Esc $r.Remote))
         }
-        $null = $p.Add((Html-Table -Headers @('תהליך', 'PID', 'חיבורים', 'פעילים', 'כתובות מרוחקות') -Rows $rows -Note 'מספר חיבורים לכל תהליך, לא נפח תעבורה. נפח תעבורה לפי תהליך דורש כלי מדידה נפרד.'))
+        $null = $p.Add((Html-Table -Headers @('Process', 'PID', 'Connections', 'Active', 'Remote addresses') -Rows $rows -Note 'Connection counts per process, not traffic volume. Per-process traffic volume needs a separate measurement tool.'))
         $null = $p.Add('</section>')
     }
 
-    # מה לא נאסף
+    # What was not collected
     $errs = @($script:Errors)
     $null = $p.Add('<section>')
-    $null = $p.Add('<h2><span class="num">9</span> מה לא נאסף</h2>')
+    $null = $p.Add('<h2><span class="num">9</span> What was not collected</h2>')
     if ($errs.Count -eq 0) {
-        $null = $p.Add('<p class="sub">כל הבדיקות הושלמו.</p>')
+        $null = $p.Add('<p class="sub">All checks completed.</p>')
     } else {
-        $null = $p.Add('<p class="sub">הפריטים הבאים לא היו זמינים בסביבה הזו. הכלי ממשיך בלעדיהם.</p>')
+        $null = $p.Add('<p class="sub">The following items were not available in this environment. The tool continues without them.</p>')
         $rows = @()
         foreach ($e in $errs) { $rows += , @((Esc $e)) }
-        $null = $p.Add((Html-Table -Headers @('פריט') -Rows $rows))
+        $null = $p.Add((Html-Table -Headers @('Item') -Rows $rows))
     }
     $null = $p.Add('</section>')
 
     $null = $p.Add('<footer>')
-    $null = $p.Add((Esc ('הופק על ידי Win11Toolbox ' + $script:Version + ' | ' + $script:ReadOnlyNote)))
+    $null = $p.Add((Esc ('Generated by Win11Toolbox ' + $script:Version + ' | ' + $script:ReadOnlyNote)))
     $null = $p.Add('</footer>')
     $null = $p.Add('</div></body></html>')
 
@@ -2051,7 +2051,7 @@ function Save-Report {
 
 
 # ============================================================
-#  מצב טקסט (ללא ממשק)
+#  Text mode (no UI)
 # ============================================================
 
 function Invoke-CliMode {
@@ -2064,22 +2064,22 @@ function Invoke-CliMode {
 
     Write-Host ''
     Write-Host ('  ' + $script:AppTitle + ' ' + $script:Version + '  |  ' + $script:ReadOnlyNote) -ForegroundColor Cyan
-    Write-Host '  אוסף נתונים...' -ForegroundColor Gray
+    Write-Host '  Collecting data...' -ForegroundColor Gray
     Collect-All
 
     $sys = $script:Data.System
     if ($sys) {
         Write-Host ''
-        Write-Host ('  מחשב: ' + $sys.ComputerName + '  |  ' + $sys.OsCaption + ' ' + $sys.DisplayVersion + '  |  ' + $sys.Model)
-        Write-Host ('  זיכרון: ' + (Fmt-Bytes $sys.TotalRam) + '  |  בשימוש ' + [string]$sys.RamUsedPct + '%  |  דלוק ' + (Fmt-Uptime $sys.UpTime))
+        Write-Host ('  Computer: ' + $sys.ComputerName + '  |  ' + $sys.OsCaption + ' ' + $sys.DisplayVersion + '  |  ' + $sys.Model)
+        Write-Host ('  Memory: ' + (Fmt-Bytes $sys.TotalRam) + '  |  used ' + [string]$sys.RamUsedPct + '%  |  up ' + (Fmt-Uptime $sys.UpTime))
     }
 
     $findings = @(Get-SortedFindings)
     Write-Host ''
     if ($findings.Count -eq 0) {
-        Write-Host '  לא נמצאו ממצאים.' -ForegroundColor Green
+        Write-Host '  No findings.' -ForegroundColor Green
     } else {
-        Write-Host ('  ממצאים (' + $findings.Count + '):') -ForegroundColor Yellow
+        Write-Host ('  Findings (' + $findings.Count + '):') -ForegroundColor Yellow
         foreach ($f in $findings) {
             $color = 'Gray'
             if ($f.Level -eq 'red') { $color = 'Red' }
@@ -2091,14 +2091,14 @@ function Invoke-CliMode {
 
     $path = Save-Report
     Write-Host ''
-    Write-Host ('  הדוח נשמר: ' + $path) -ForegroundColor Cyan
+    Write-Host ('  Report saved: ' + $path) -ForegroundColor Cyan
     if (-not $NoOpen) {
         try { Start-Process -FilePath $path | Out-Null } catch { }
     }
 }
 
 # ============================================================
-#  ממשק גרפי
+#  Graphical UI
 # ============================================================
 
 function New-Grid {
@@ -2253,10 +2253,10 @@ function Update-Overview {
 
     $sto = $script:Data.Storage
     if ($sto -and $script:UI.Cards.ContainsKey('Storage')) {
-        $worst = 'תקין'
+        $worst = 'OK'
         foreach ($dk in $sto.Disks) {
             if ($dk.Health -and $dk.Health -ne 'Healthy' -and $dk.Health -ne 'Unknown') { $worst = Get-HealthName $dk.Health }
-            if ($null -ne $dk.Wear -and $dk.Wear -ge 80) { $worst = 'שחיקה ' + [string]$dk.Wear + '%' }
+            if ($null -ne $dk.Wear -and $dk.Wear -ge 80) { $worst = 'Wear ' + [string]$dk.Wear + '%' }
         }
         $script:UI.Cards['Storage'].Text = $worst
     }
@@ -2265,7 +2265,7 @@ function Update-Overview {
     if ($hw -and $script:UI.Cards.ContainsKey('Devices')) {
         $n = 0
         if ($hw.ProblemDevices) { $n = @($hw.ProblemDevices).Count }
-        if ($n -eq 0) { $script:UI.Cards['Devices'].Text = 'תקין' } else { $script:UI.Cards['Devices'].Text = [string]$n + ' בעיה' }
+        if ($n -eq 0) { $script:UI.Cards['Devices'].Text = 'OK' } else { $script:UI.Cards['Devices'].Text = [string]$n + ' problem' }
     }
 
     $coo = $script:Data.Cooling
@@ -2275,9 +2275,9 @@ function Update-Overview {
             foreach ($s in $coo.Sensors) {
                 if ($s.Type -eq 'Temperature' -and $null -ne $s.Value -and [double]$s.Value -gt $max) { $max = [double]$s.Value }
             }
-            if ($max -gt 0) { $script:UI.Cards['Temp'].Text = (Ltr ([string][math]::Round($max, 0) + '°C')) } else { $script:UI.Cards['Temp'].Text = 'אין חיישן' }
+            if ($max -gt 0) { $script:UI.Cards['Temp'].Text = (Ltr ([string][math]::Round($max, 0) + '°C')) } else { $script:UI.Cards['Temp'].Text = 'No sensor' }
         } else {
-            $script:UI.Cards['Temp'].Text = 'לא זמין'
+            $script:UI.Cards['Temp'].Text = 'Unavailable'
         }
     }
 
@@ -2285,10 +2285,10 @@ function Update-Overview {
     if ($net -and $script:UI.Cards.ContainsKey('Link')) {
         $up = 0
         foreach ($a in $net.Adapters) { if ($a.Status -eq 'Up') { $up++ } }
-        $script:UI.Cards['Link'].Text = [string]$up + ' פעילים'
+        $script:UI.Cards['Link'].Text = [string]$up + ' active'
     }
 
-    # ממצאים
+    # Findings
     $rows = @()
     foreach ($f in @(Get-SortedFindings)) {
         $rows += , @($f.Area, $f.Text, $f.Level)
@@ -2336,23 +2336,23 @@ function Update-Hardware {
     if (-not $hw) { return }
     $rows = @()
     if ($hw.Cpu) {
-        $rows += , @('מעבד', $hw.Cpu.Name)
-        $rows += , @('ליבות / תהליכונים', ([string]$hw.Cpu.Cores + ' / ' + [string]$hw.Cpu.Threads))
-        $rows += , @('מהירות מקסימלית', (Ltr ([string]$hw.Cpu.MaxClockMHz + ' MHz')))
+        $rows += , @('CPU', $hw.Cpu.Name)
+        $rows += , @('Cores / threads', ([string]$hw.Cpu.Cores + ' / ' + [string]$hw.Cpu.Threads))
+        $rows += , @('Max speed', (Ltr ([string]$hw.Cpu.MaxClockMHz + ' MHz')))
     }
-    if ($hw.Board) { $rows += , @('לוח אם', ($hw.Board.Manufacturer + ' ' + $hw.Board.Product)) }
+    if ($hw.Board) { $rows += , @('Motherboard', ($hw.Board.Manufacturer + ' ' + $hw.Board.Product)) }
     if ($hw.Bios) {
         $rows += , @('BIOS', ($hw.Bios.Manufacturer + ' ' + $hw.Bios.Version))
-        $rows += , @('תאריך BIOS', (Fmt-Date $hw.Bios.ReleaseDate))
+        $rows += , @('BIOS date', (Fmt-Date $hw.Bios.ReleaseDate))
     }
     if ($hw.RamSlotsTotal) {
-        $rows += , @('חריצי זיכרון', ([string]$hw.RamSlotsUsed + ' בשימוש מתוך ' + [string]$hw.RamSlotsTotal))
+        $rows += , @('Memory slots', ([string]$hw.RamSlotsUsed + ' used of ' + [string]$hw.RamSlotsTotal))
     }
     if ($hw.Battery) {
-        $wear = 'לא זמין'
+        $wear = 'Unavailable'
         if ($null -ne $hw.Battery.WearPct) { $wear = [string]$hw.Battery.WearPct + '%' }
-        $rows += , @('סוללה', ('טעינה ' + [string]$hw.Battery.ChargePct + '% | בלאי ' + $wear))
-        if ($hw.Battery.Cycles) { $rows += , @('מחזורי טעינה', [string]$hw.Battery.Cycles) }
+        $rows += , @('Battery', ('Charge ' + [string]$hw.Battery.ChargePct + '% | wear ' + $wear))
+        if ($hw.Battery.Cycles) { $rows += , @('Charge cycles', [string]$hw.Battery.Cycles) }
     }
     Set-GridRows -Grid $script:UI.KvGrid -Rows $rows
 
@@ -2370,7 +2370,7 @@ function Update-Hardware {
 
     $rows = @()
     foreach ($pd in $hw.ProblemDevices) {
-        $rows += , @($pd.Name, $pd.Class, $pd.Meaning, ('קוד ' + [string]$pd.Code))
+        $rows += , @($pd.Name, $pd.Class, $pd.Meaning, ('Code ' + [string]$pd.Code))
     }
     Set-GridRows -Grid $script:UI.DevGrid -Rows $rows
     $idx = 0
@@ -2389,10 +2389,10 @@ function Update-Cooling {
         $rows = @()
         foreach ($s in $coo.Sensors) {
             $typeName = $s.Type
-            if ($typeName -eq 'Temperature') { $typeName = 'טמפרטורה' }
-            elseif ($typeName -eq 'Fan') { $typeName = 'מאוורר' }
-            elseif ($typeName -eq 'Power') { $typeName = 'הספק' }
-            elseif ($typeName -eq 'Load') { $typeName = 'עומס' }
+            if ($typeName -eq 'Temperature') { $typeName = 'Temperature' }
+            elseif ($typeName -eq 'Fan') { $typeName = 'Fan' }
+            elseif ($typeName -eq 'Power') { $typeName = 'Power supply' }
+            elseif ($typeName -eq 'Load') { $typeName = 'Load' }
             $unit = ''
             if ($s.Type -eq 'Temperature') { $unit = '°C' }
             elseif ($s.Type -eq 'Fan') { $unit = 'RPM' }
@@ -2401,11 +2401,11 @@ function Update-Cooling {
             $rows += , @($typeName, $s.Name, (Fmt-SensorValue $s.Value $unit))
         }
         Set-GridRows -Grid $script:UI.SensorGrid -Rows $rows
-        $script:UI.CoolingNote.Text = 'מקור: ' + $coo.Source
+        $script:UI.CoolingNote.Text = 'Source: ' + $coo.Source
         $script:UI.CoolingNote.Visible = $true
     } else {
         Set-GridRows -Grid $script:UI.SensorGrid -Rows @()
-        $script:UI.CoolingNote.Text = 'מאווררים וטמפרטורות לא זמינים. פרטים וקישור להורדה רשמית בלשונית "קירור".'
+        $script:UI.CoolingNote.Text = 'Fans and temperatures are unavailable. Details and the official download link are on the Cooling tab.'
         $script:UI.CoolingNote.Visible = $true
     }
 }
@@ -2415,8 +2415,8 @@ function Update-Network {
     if (-not $net) { return }
     $rows = @()
     foreach ($c in $net.Checks) {
-        $res = 'נכשל'
-        if ($c.Ok) { $res = 'תקין' }
+        $res = 'Failed'
+        if ($c.Ok) { $res = 'OK' }
         $rows += , @($c.Name, $c.Target, $res, $c.Detail)
     }
     Set-GridRows -Grid $script:UI.CheckGrid -Rows $rows
@@ -2440,11 +2440,11 @@ function Update-Network {
     }
     Set-GridRows -Grid $script:UI.IpGrid -Rows $rows
 
-    $txt = 'Wi-Fi: לא מחובר'
+    $txt = 'Wi-Fi: not connected'
     if ($net.Wifi) {
-        $txt = ('Wi-Fi: {0} | קליטה {1}% | {2} | {3}' -f $net.Wifi.Ssid, $net.Wifi.Signal, $net.Wifi.Radio, $net.Wifi.Auth)
+        $txt = ('Wi-Fi: {0} | signal {1}% | {2} | {3}' -f $net.Wifi.Ssid, $net.Wifi.Signal, $net.Wifi.Radio, $net.Wifi.Auth)
     }
-    $txt = $txt + ('   |   תעבורה מאז אתחול: הורדה {0}, העלאה {1}' -f (Fmt-Bytes $net.TotalRx), (Fmt-Bytes $net.TotalTx))
+    $txt = $txt + ('   |   traffic since boot: download {0}, upload {1}' -f (Fmt-Bytes $net.TotalRx), (Fmt-Bytes $net.TotalTx))
     $script:UI.NetNote.Text = $txt
 }
 
@@ -2463,7 +2463,7 @@ function Update-Apps {
     }
     Set-GridRows -Grid $script:UI.ConnGrid -Rows $rows
 
-    $script:UI.AppNote.Text = ('חיבורי TCP: {0} | פעילים: {1} | בהאזנה: {2}   (מספר חיבורים לכל תהליך, לא נפח תעבורה)' -f $app.TotalTcp, $app.Established, $app.Listening)
+    $script:UI.AppNote.Text = ('TCP connections: {0} | active: {1} | listening: {2}   (connection counts per process, not traffic volume)' -f $app.TotalTcp, $app.Established, $app.Listening)
 }
 
 function Update-AllViews {
@@ -2501,7 +2501,7 @@ function Update-LiveTick {
             $script:Data.Apps = Collect-Apps
             Update-Apps
         }
-        $script:UI.Status.Text = ('עדכון אחרון: ' + (Get-Date -Format 'HH:mm:ss') + '  |  ' + $script:ReadOnlyNote)
+        $script:UI.Status.Text = ('Last update: ' + (Get-Date -Format 'HH:mm:ss') + '  |  ' + $script:ReadOnlyNote)
     } catch {
         Write-Log ('live tick: ' + $_.Exception.Message)
     }
@@ -2519,7 +2519,7 @@ function Show-MainWindow {
     $script:UI.Busy = $false
 
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'ערכת כלים ל-Windows 11  |  קריאה בלבד'
+    $form.Text = 'Windows 11 Toolbox  |  read-only'
     $form.Width = 1200
     $form.Height = 780
     $form.MinimumSize = New-Object System.Drawing.Size(1000, 640)
@@ -2547,7 +2547,7 @@ function Show-MainWindow {
     $rsBot.Height = 26
     [void]$root.RowStyles.Add($rsBot)
 
-    # פס עליון
+    # Top bar
     $top = New-Object System.Windows.Forms.TableLayoutPanel
     $top.Dock = 'Fill'
     $top.ColumnCount = 2
@@ -2573,7 +2573,7 @@ function Show-MainWindow {
     [void]$titleBox.RowStyles.Add($tr2)
 
     $lblTitle = New-Object System.Windows.Forms.Label
-    $lblTitle.Text = 'ערכת כלים ל-Windows 11'
+    $lblTitle.Text = 'Windows 11 Toolbox'
     $lblTitle.AutoSize = $true
     $lblTitle.Font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold)
     $lblTitle.ForeColor = [System.Drawing.Color]::FromArgb(18, 50, 79)
@@ -2596,21 +2596,21 @@ function Show-MainWindow {
     $buttons.Padding = New-Object System.Windows.Forms.Padding(4, 12, 8, 4)
 
     $btnRefresh = New-Object System.Windows.Forms.Button
-    $btnRefresh.Text = 'רענון נתונים'
+    $btnRefresh.Text = 'Refresh data'
     $btnRefresh.AutoSize = $true
     $btnRefresh.Height = 30
     $btnRefresh.Margin = New-Object System.Windows.Forms.Padding(4)
     $btnRefresh.FlatStyle = [System.Windows.Forms.FlatStyle]::System
 
     $btnReport = New-Object System.Windows.Forms.Button
-    $btnReport.Text = 'צור דוח HTML'
+    $btnReport.Text = 'Create HTML report'
     $btnReport.AutoSize = $true
     $btnReport.Height = 30
     $btnReport.Margin = New-Object System.Windows.Forms.Padding(4)
     $btnReport.FlatStyle = [System.Windows.Forms.FlatStyle]::System
 
     $chkLive = New-Object System.Windows.Forms.CheckBox
-    $chkLive.Text = 'עדכון חי'
+    $chkLive.Text = 'Live refresh'
     $chkLive.Checked = $true
     $chkLive.AutoSize = $true
     $chkLive.Margin = New-Object System.Windows.Forms.Padding(8, 9, 4, 4)
@@ -2622,15 +2622,15 @@ function Show-MainWindow {
     [void]$top.Controls.Add($titleBox, 0, 0)
     [void]$top.Controls.Add($buttons, 1, 0)
 
-    # לשוניות
+    # Tabs
     $tabs = New-Object System.Windows.Forms.TabControl
     $tabs.Dock = 'Fill'
     $tabs.Font = New-Object System.Drawing.Font('Segoe UI', 10)
     $tabs.RightToLeftLayout = $true
 
-    # --- סקירה
+    # --- Overview
     $tabOverview = New-Object System.Windows.Forms.TabPage
-    $tabOverview.Text = 'סקירה'
+    $tabOverview.Text = 'Overview'
 
     $cards = New-Object System.Windows.Forms.TableLayoutPanel
     $cards.ColumnCount = 4
@@ -2650,57 +2650,57 @@ function Show-MainWindow {
         [void]$cards.RowStyles.Add($crs)
     }
 
-    [void]$cards.Controls.Add((New-Card 'Cpu' 'עומס מעבד'), 0, 0)
-    [void]$cards.Controls.Add((New-Card 'Ram' 'זיכרון בשימוש'), 1, 0)
-    [void]$cards.Controls.Add((New-Card 'Disk' 'פעילות דיסק'), 2, 0)
-    [void]$cards.Controls.Add((New-Card 'Net' 'רשת (הורדה / העלאה)'), 3, 0)
-    [void]$cards.Controls.Add((New-Card 'Uptime' 'זמן מאתחול'), 0, 1)
-    [void]$cards.Controls.Add((New-Card 'Storage' 'בריאות אחסון'), 1, 1)
-    [void]$cards.Controls.Add((New-Card 'Temp' 'טמפרטורה מקסימלית'), 2, 1)
-    [void]$cards.Controls.Add((New-Card 'Devices' 'התקנים עם בעיה'), 3, 1)
+    [void]$cards.Controls.Add((New-Card 'Cpu' 'CPU load'), 0, 0)
+    [void]$cards.Controls.Add((New-Card 'Ram' 'Memory used'), 1, 0)
+    [void]$cards.Controls.Add((New-Card 'Disk' 'Disk activity'), 2, 0)
+    [void]$cards.Controls.Add((New-Card 'Net' 'Network (download / upload)'), 3, 0)
+    [void]$cards.Controls.Add((New-Card 'Uptime' 'Uptime'), 0, 1)
+    [void]$cards.Controls.Add((New-Card 'Storage' 'Storage health'), 1, 1)
+    [void]$cards.Controls.Add((New-Card 'Temp' 'Max temperature'), 2, 1)
+    [void]$cards.Controls.Add((New-Card 'Devices' 'Devices with a problem'), 3, 1)
 
-    $findingsGrid = New-Grid -Columns @('נושא', 'ממצא', 'חומרה') -Weights @(18, 70, 12)
+    $findingsGrid = New-Grid -Columns @('Area', 'Finding', 'Hardware') -Weights @(18, 70, 12)
     $script:UI.FindingsGrid = $findingsGrid
 
     $tabOverview.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'מדדים חיים'; Control = $cards; Weight = 0 },
-        @{ Caption = 'ממצאים - מהחמור לקל'; Control = $findingsGrid; Weight = 100 }
+        @{ Caption = 'Live metrics'; Control = $cards; Weight = 0 },
+        @{ Caption = 'Findings - most severe first'; Control = $findingsGrid; Weight = 100 }
     )))
 
-    # --- אחסון
+    # --- Storage
     $tabStorage = New-Object System.Windows.Forms.TabPage
-    $tabStorage.Text = 'אחסון'
-    $volGrid = New-Grid -Columns @('כונן', 'תווית', 'מערכת קבצים', 'נפח', 'פנוי', 'בשימוש', 'בריאות') -Weights @(10, 18, 14, 14, 14, 12, 18)
-    $diskGrid = New-Grid -Columns @('דיסק', 'סוג', 'ממשק', 'נפח', 'בריאות', 'שחיקה', 'טמפרטורה', 'שעות עבודה') -Weights @(30, 10, 10, 12, 12, 8, 10, 8)
+    $tabStorage.Text = 'Storage'
+    $volGrid = New-Grid -Columns @('Drive', 'Label', 'File system', 'Size', 'Free', 'Used', 'Health') -Weights @(10, 18, 14, 14, 14, 12, 18)
+    $diskGrid = New-Grid -Columns @('Disk', 'Type', 'Bus', 'Size', 'Health', 'Wear', 'Temperature', 'Power-on hours') -Weights @(30, 10, 10, 12, 12, 8, 10, 8)
     $script:UI.VolGrid = $volGrid
     $script:UI.DiskGrid = $diskGrid
     $tabStorage.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'נפחי דיסקים'; Control = $volGrid; Weight = 45 },
-        @{ Caption = 'כוננים פיזיים: בריאות, שחיקה, טמפרטורה'; Control = $diskGrid; Weight = 55 }
+        @{ Caption = 'Volumes'; Control = $volGrid; Weight = 45 },
+        @{ Caption = 'Physical disks: health, wear, temperature'; Control = $diskGrid; Weight = 55 }
     )))
 
-    # --- חומרה
+    # --- Hardware
     $tabHardware = New-Object System.Windows.Forms.TabPage
-    $tabHardware.Text = 'חומרה'
-    $kvGrid = New-Grid -Columns @('שדה', 'ערך') -Weights @(25, 75)
-    $ramGrid = New-Grid -Columns @('חריץ', 'נפח', 'סוג', 'מהירות', 'יצרן', 'מק"ט') -Weights @(12, 10, 12, 14, 24, 28)
-    $gpuGrid = New-Grid -Columns @('כרטיס גרפי', 'גרסת דרייבר', 'תאריך', 'זיכרון', 'רזולוציה') -Weights @(34, 18, 16, 14, 18)
-    $devGrid = New-Grid -Columns @('התקן', 'מחלקה', 'משמעות', 'קוד') -Weights @(40, 16, 30, 14)
+    $tabHardware.Text = 'Hardware'
+    $kvGrid = New-Grid -Columns @('Field', 'Value') -Weights @(25, 75)
+    $ramGrid = New-Grid -Columns @('Slot', 'Size', 'Type', 'Speed', 'Vendor', 'Part number') -Weights @(12, 10, 12, 14, 24, 28)
+    $gpuGrid = New-Grid -Columns @('Graphics card', 'Driver version', 'Date', 'Memory', 'Resolution') -Weights @(34, 18, 16, 14, 18)
+    $devGrid = New-Grid -Columns @('Device', 'Class', 'Meaning', 'Code') -Weights @(40, 16, 30, 14)
     $script:UI.KvGrid = $kvGrid
     $script:UI.RamGrid = $ramGrid
     $script:UI.GpuGrid = $gpuGrid
     $script:UI.DevGrid = $devGrid
     $tabHardware.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'מעבד, לוח אם, BIOS, סוללה'; Control = $kvGrid; Weight = 30 },
-        @{ Caption = 'מודולי זיכרון'; Control = $ramGrid; Weight = 22 },
-        @{ Caption = 'כרטיסים גרפיים'; Control = $gpuGrid; Weight = 22 },
-        @{ Caption = 'התקנים עם קוד שגיאה (דרייבר חסר או תקלה)'; Control = $devGrid; Weight = 26 }
+        @{ Caption = 'CPU, motherboard, BIOS, battery'; Control = $kvGrid; Weight = 30 },
+        @{ Caption = 'Memory modules'; Control = $ramGrid; Weight = 22 },
+        @{ Caption = 'Graphics cards'; Control = $gpuGrid; Weight = 22 },
+        @{ Caption = 'Devices with an error code (missing driver or fault)'; Control = $devGrid; Weight = 26 }
     )))
 
-    # --- קירור
+    # --- Cooling
     $tabCooling = New-Object System.Windows.Forms.TabPage
-    $tabCooling.Text = 'קירור'
-    $sensorGrid = New-Grid -Columns @('סוג', 'חיישן', 'ערך') -Weights @(15, 65, 20)
+    $tabCooling.Text = 'Cooling'
+    $sensorGrid = New-Grid -Columns @('Type', 'Sensor', 'Value') -Weights @(15, 65, 20)
     $script:UI.SensorGrid = $sensorGrid
 
     $coolingNote = New-Object System.Windows.Forms.Label
@@ -2711,7 +2711,7 @@ function Show-MainWindow {
     $script:UI.CoolingNote = $coolingNote
 
     $btnLhm = New-Object System.Windows.Forms.Button
-    $btnLhm.Text = 'פתח את דף ההורדה הרשמי של LibreHardwareMonitor'
+    $btnLhm.Text = 'Open the official LibreHardwareMonitor download page'
     $btnLhm.AutoSize = $true
     $btnLhm.Margin = New-Object System.Windows.Forms.Padding(0, 6, 0, 0)
     $btnLhm.Add_Click({
@@ -2730,16 +2730,16 @@ function Show-MainWindow {
     [void]$coolingInfo.Controls.Add($btnLhm, 0, 1)
 
     $tabCooling.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'חיישנים'; Control = $sensorGrid; Weight = 100 },
-        @{ Caption = 'אם אין נתוני מאווררים'; Control = $coolingInfo; Weight = 0 }
+        @{ Caption = 'Sensors'; Control = $sensorGrid; Weight = 100 },
+        @{ Caption = 'If there is no fan data'; Control = $coolingInfo; Weight = 0 }
     )))
 
-    # --- רשת
+    # --- Network
     $tabNetwork = New-Object System.Windows.Forms.TabPage
-    $tabNetwork.Text = 'רשת'
-    $checkGrid = New-Grid -Columns @('בדיקה', 'יעד', 'תוצאה', 'פירוט') -Weights @(26, 34, 14, 26)
-    $adapterGrid = New-Grid -Columns @('מתאם', 'תיאור', 'מצב', 'מהירות', 'MAC') -Weights @(18, 34, 12, 14, 22)
-    $ipGrid = New-Grid -Columns @('מתאם', 'כתובת IP', 'שער', 'שרתי DNS') -Weights @(22, 26, 22, 30)
+    $tabNetwork.Text = 'Network'
+    $checkGrid = New-Grid -Columns @('Check', 'Target', 'Result', 'Details') -Weights @(26, 34, 14, 26)
+    $adapterGrid = New-Grid -Columns @('Adapter', 'Description', 'Status', 'Speed', 'MAC') -Weights @(18, 34, 12, 14, 22)
+    $ipGrid = New-Grid -Columns @('Adapter', 'IP address', 'Gateway', 'DNS servers') -Weights @(22, 26, 22, 30)
     $script:UI.CheckGrid = $checkGrid
     $script:UI.AdapterGrid = $adapterGrid
     $script:UI.IpGrid = $ipGrid
@@ -2751,17 +2751,17 @@ function Show-MainWindow {
     $script:UI.NetNote = $netNote
 
     $tabNetwork.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'בדיקת תקלות: ראוטר, DNS, אינטרנט'; Control = $checkGrid; Weight = 28 },
-        @{ Caption = 'מתאמים'; Control = $adapterGrid; Weight = 32 },
-        @{ Caption = 'כתובות, שער ו-DNS'; Control = $ipGrid; Weight = 30 },
-        @{ Caption = 'סיכום'; Control = $netNote; Weight = 0 }
+        @{ Caption = 'Troubleshooting: router, DNS, internet'; Control = $checkGrid; Weight = 28 },
+        @{ Caption = 'Adapters'; Control = $adapterGrid; Weight = 32 },
+        @{ Caption = 'Addresses, gateway and DNS'; Control = $ipGrid; Weight = 30 },
+        @{ Caption = 'Summary'; Control = $netNote; Weight = 0 }
     )))
 
-    # --- יישומים
+    # --- Apps
     $tabApps = New-Object System.Windows.Forms.TabPage
-    $tabApps.Text = 'יישומים'
-    $appGrid = New-Grid -Columns @('תהליך', 'PID', 'מעבד', 'זיכרון', 'דיסק') -Weights @(40, 10, 14, 16, 20)
-    $connGrid = New-Grid -Columns @('תהליך', 'PID', 'חיבורים', 'פעילים', 'כתובות מרוחקות') -Weights @(22, 8, 12, 10, 48)
+    $tabApps.Text = 'Apps'
+    $appGrid = New-Grid -Columns @('Process', 'PID', 'CPU', 'Memory', 'Disk') -Weights @(40, 10, 14, 16, 20)
+    $connGrid = New-Grid -Columns @('Process', 'PID', 'Connections', 'Active', 'Remote addresses') -Weights @(22, 8, 12, 10, 48)
     $script:UI.AppGrid = $appGrid
     $script:UI.ConnGrid = $connGrid
 
@@ -2772,9 +2772,9 @@ function Show-MainWindow {
     $script:UI.AppNote = $appNote
 
     $tabApps.Controls.Add((New-Page -Blocks @(
-        @{ Caption = 'צריכת מעבד, זיכרון ודיסק לפי תהליך'; Control = $appGrid; Weight = 50 },
-        @{ Caption = 'חיבורי רשת לפי תהליך'; Control = $connGrid; Weight = 42 },
-        @{ Caption = 'סיכום'; Control = $appNote; Weight = 0 }
+        @{ Caption = 'CPU, memory and disk use per process'; Control = $appGrid; Weight = 50 },
+        @{ Caption = 'Network connections by process'; Control = $connGrid; Weight = 42 },
+        @{ Caption = 'Summary'; Control = $appNote; Weight = 0 }
     )))
 
     [void]$tabs.TabPages.Add($tabOverview)
@@ -2785,7 +2785,7 @@ function Show-MainWindow {
     [void]$tabs.TabPages.Add($tabApps)
 
     $status = New-Object System.Windows.Forms.Label
-    $status.Text = 'מוכן'
+    $status.Text = 'Ready'
     $status.Dock = 'Fill'
     $status.Font = New-Object System.Drawing.Font('Segoe UI', 8.5)
     $status.ForeColor = [System.Drawing.Color]::FromArgb(102, 112, 133)
@@ -2816,15 +2816,15 @@ function Show-MainWindow {
     $btnRefresh.Add_Click({
         if ($script:UI.Busy) { return }
         $script:UI.Busy = $true
-        $script:UI.Status.Text = 'סורק מחדש...'
+        $script:UI.Status.Text = 'Rescanning...'
         $script:UI.Form.Refresh()
         try {
             Collect-All
             Update-AllViews
-            $script:UI.Status.Text = ('עדכון אחרון: ' + (Get-Date -Format 'HH:mm:ss'))
+            $script:UI.Status.Text = ('Last update: ' + (Get-Date -Format 'HH:mm:ss'))
         } catch {
             Write-Log ('refresh: ' + $_.Exception.Message)
-            $script:UI.Status.Text = 'הרענון נכשל, פרטים בקובץ הלוג'
+            $script:UI.Status.Text = 'Refresh failed, details in the log file'
         } finally {
             $script:UI.Busy = $false
         }
@@ -2832,14 +2832,14 @@ function Show-MainWindow {
 
     $btnReport.Add_Click({
         try {
-            $script:UI.Status.Text = 'בונה דוח...'
+            $script:UI.Status.Text = 'Building report...'
             $script:UI.Form.Refresh()
             $path = Save-Report
-            $script:UI.Status.Text = ('הדוח נשמר: ' + $path)
+            $script:UI.Status.Text = ('Report saved: ' + $path)
             Start-Process -FilePath $path
         } catch {
             Write-Log ('report: ' + $_.Exception.Message)
-            [System.Windows.Forms.MessageBox]::Show('יצירת הדוח נכשלה. פרטים בקובץ toolbox.log', 'שגיאה', 'OK', 'Warning') | Out-Null
+            [System.Windows.Forms.MessageBox]::Show('Report creation failed. Details in toolbox.log', 'Error', 'OK', 'Warning') | Out-Null
         }
     })
 
@@ -2850,7 +2850,7 @@ function Show-MainWindow {
     })
 
     $form.Add_Shown({
-        $script:UI.Status.Text = 'סורק את המחשב בפעם הראשונה, זה לוקח כמה שניות...'
+        $script:UI.Status.Text = 'Scanning the machine for the first time, this takes a few seconds...'
         $script:UI.Form.Refresh()
         $script:UI.Busy = $true
         try {
@@ -2861,7 +2861,7 @@ function Show-MainWindow {
         } finally {
             $script:UI.Busy = $false
         }
-        $script:UI.Status.Text = ('עדכון אחרון: ' + (Get-Date -Format 'HH:mm:ss') + '  |  ' + $script:ReadOnlyNote)
+        $script:UI.Status.Text = ('Last update: ' + (Get-Date -Format 'HH:mm:ss') + '  |  ' + $script:ReadOnlyNote)
         $script:UI.Timer.Start()
     })
 
@@ -2873,7 +2873,7 @@ function Show-MainWindow {
 }
 
 # ============================================================
-#  נקודת כניסה
+#  Entry point
 # ============================================================
 if ($env:WIN11TOOLBOX_MODE -eq 'lib') { return }
 
@@ -2888,11 +2888,11 @@ try {
     Write-Log ('gui failed: ' + $_.Exception.Message)
     try {
         Add-Type -AssemblyName System.Windows.Forms
-        $msg = 'לא ניתן לפתוח את הממשק הגרפי.' + [Environment]::NewLine + [Environment]::NewLine +
+        $msg = 'The graphical interface could not be opened.' + [Environment]::NewLine + [Environment]::NewLine +
                $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine +
-               'אפשר להפיק דוח HTML בלי ממשק: Start-CLI.bat' + [Environment]::NewLine +
-               ('קובץ לוג: ' + $script:LogPath)
-        [System.Windows.Forms.MessageBox]::Show($msg, 'ערכת כלים ל-Windows 11', 'OK', 'Error') | Out-Null
+               'You can produce an HTML report without the UI: Start-CLI.bat' + [Environment]::NewLine +
+               ('Log file: ' + $script:LogPath)
+        [System.Windows.Forms.MessageBox]::Show($msg, 'Windows 11 Toolbox', 'OK', 'Error') | Out-Null
     } catch { }
     Invoke-CliMode
 }
