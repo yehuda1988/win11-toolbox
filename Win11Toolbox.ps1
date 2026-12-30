@@ -1198,6 +1198,9 @@ function Build-ModelJson {
     }
     $model.meta = $meta
     $model.ready = [bool]$Ready
+    $model.errors = @($script:Errors)
+    $model.isAdmin = $false
+    if ($sys) { $model.isAdmin = [bool]$sys.IsAdmin }
     $model.stages = @($script:Collected.Keys)
     $model.areas = @(Get-AreaStatus)
 
