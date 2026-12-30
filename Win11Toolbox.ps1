@@ -793,6 +793,84 @@ function Collect-Cooling {
 #  איסוף: רשת
 # ============================================================
 
+# מפענח את הפלט של "netsh wlan show interfaces".
+# מחפש לפי צורת הערך (אחוז, MAC, GHz, 802.11, Mbps) ולא לפי תווית,
+# כדי לעבוד גם כשה-Windows מציג תוויות בעברית.
+function ConvertFrom-NetshWlan {
+    param([string[]]$Lines)
+
+    if (-not $Lines) { return $null }
+    $pairs = @()
+    foreach ($line in $Lines) {
+        if ([string]$line -match '^\s*([^:]{2,60}?)\s*:\s*(.+?)\s*$') {
+            $pairs += [pscustomobject]@{ Key = $Matches[1].Trim(); Val = $Matches[2].Trim() }
+        }
+    }
+    if (-not $pairs.Count) { return $null }
+
+    $ssid = ''
+    foreach ($p in $pairs) { if ($p.Key -match '^(SSID|שם הרשת|שם)$') { $ssid = $p.Val; break } }
+
+    $signal = $null
+    foreach ($p in $pairs) { if ($p.Val -match '^(\d{1,3})\s*%$') { $signal = [int]$Matches[1]; break } }
+
+    $bssid = ''
+    foreach ($p in $pairs) { if ($p.Val -match '^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$') { $bssid = $p.Val; break } }
+
+    $band = ''
+    foreach ($p in $pairs) { if ($p.Val -match '^\d+(\.\d+)?\s*(GHz|MHz)$') { $band = $p.Val; break } }
+
+    $radio = ''
+    foreach ($p in $pairs) { if ($p.Val -match '802\.11') { $radio = $p.Val; break } }
+
+    $auth = ''
+    foreach ($p in $pairs) {
+        if ($p.Val -match '^(WPA|WEP|Open|OWE|802\.1X|Enhanced)' -or $p.Val -match 'WPA3|WPA2|WPA\b') { $auth = $p.Val; break }
+    }
+
+    $rates = @()
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'Mbps|rate|קצב' -and $p.Val -match '^(\d+(\.\d+)?)\s*$') { $rates += [double]$Matches[1] }
+        elseif ($p.Val -match '^(\d+(\.\d+)?)\s*Mbps') { $rates += [double]$Matches[1] }
+    }
+    $rxRate = ''
+    $txRate = ''
+    if ($rates.Count -ge 2) { $rxRate = [string]$rates[0]; $txRate = [string]$rates[1] }
+    elseif ($rates.Count -eq 1) { $rxRate = [string]$rates[0] }
+
+    $channel = ''
+    foreach ($p in $pairs) {
+        if ($p.Key -match 'Channel|ערוץ' -and $p.Val -match '^(\d{1,3})$') { $channel = $Matches[1]; break }
+    }
+    if (-not $channel) {
+        foreach ($p in $pairs) {
+            if ($p.Key -match 'SSID|BSSID|MAC|Mbps|%|GHz|MHz|802\.11') { continue }
+            if ($p.Val -match '^(\d{1,3})$' -and [int]$Matches[1] -ge 1 -and [int]$Matches[1] -le 233) { $channel = $Matches[1]; break }
+        }
+    }
+
+    $connected = ($null -ne $signal) -or ($bssid -ne '')
+    if (-not $connected) { return $null }
+    if (-not $ssid) {
+        $prof = Try-Collect { Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.InterfaceAlias -match 'Wi-?Fi|WLAN|אלחוטי' } | Select-Object -First 1 } 'NetConnectionProfile'
+        if ($prof -and $prof.Name) { $ssid = [string]$prof.Name }
+    }
+    if (-not $ssid) { return $null }
+    if ($ssid -match '^(מנותק|Disconnected|לא מחובר)$') { return $null }
+
+    return [pscustomobject]@{
+        Ssid    = $ssid
+        Bssid   = $bssid
+        Band    = $band
+        Channel = $channel
+        Signal  = $signal
+        Radio   = $radio
+        Auth    = $auth
+        RxRate  = $rxRate
+        TxRate  = $txRate
+    }
+}
+
 function Collect-Network {
     $n = @{}
     $n.Adapters = @()
@@ -849,41 +927,14 @@ function Collect-Network {
         }
     }
 
-    # Wi-Fi: פלט netsh, חילוץ לפי מפתחות יציבים ומספר האחוז
+    # Wi-Fi: פלט netsh מפוענח לפי צורת הערך, לא לפי תווית - עובד גם ב-Windows עברי
     $wlan = Try-Collect { & netsh wlan show interfaces } 'netsh wlan'
     if ($wlan) {
-        $text = ($wlan -join "`n")
-        if ($text -match 'SSID\s*:\s*(.+)') {
-            $ssid = $Matches[1].Trim()
-            $signal = $null
-            if ($text -match '(\d{1,3})\s*%') { $signal = [int]$Matches[1] }
-            $radio = ''
-            if ($text -match 'Radio type\s*:\s*(.+)') { $radio = $Matches[1].Trim() }
-            $auth = ''
-            if ($text -match 'Authentication\s*:\s*(.+)') { $auth = $Matches[1].Trim() }
-            $rxRate = ''
-            if ($text -match 'Receive rate \(Mbps\)\s*:\s*(.+)') { $rxRate = $Matches[1].Trim() }
-            $txRate = ''
-            if ($text -match 'Transmit rate \(Mbps\)\s*:\s*(.+)') { $txRate = $Matches[1].Trim() }
-            $bssid = ''
-            if ($text -match 'BSSID\s*:\s*(.+)') { $bssid = $Matches[1].Trim() }
-            $band = ''
-            if ($text -match 'Band\s*:\s*(.+)') { $band = $Matches[1].Trim() }
-            $channel = ''
-            if ($text -match 'Channel\s*:\s*(.+)') { $channel = $Matches[1].Trim() }
-            $n.Wifi = [pscustomobject]@{
-                Ssid     = $ssid
-                Bssid    = $bssid
-                Band     = $band
-                Channel  = $channel
-                Signal   = $signal
-                Radio    = $radio
-                Auth     = $auth
-                RxRate   = $rxRate
-                TxRate   = $txRate
-            }
-            if ($signal -ne $null -and $signal -lt 40) {
-                Add-Finding 'amber' 'רשת' ('קליטת Wi-Fi חלשה: {0}% ({1})' -f $signal, $ssid)
+        $wifi = ConvertFrom-NetshWlan -Lines @($wlan)
+        if ($wifi) {
+            $n.Wifi = $wifi
+            if ($null -ne $wifi.Signal -and $wifi.Signal -lt 40) {
+                Add-Finding 'amber' 'רשת' ('קליטת Wi-Fi חלשה: {0}% ({1})' -f $wifi.Signal, $wifi.Ssid)
             }
         }
     }
@@ -1290,25 +1341,36 @@ function Build-LiveJson {
     return ($live | ConvertTo-Json -Depth 5 -Compress)
 }
 
+# מפענח פלט tracert לפי צורה: מספר קפיצה, זמנים ב-ms, כתובת IPv4/IPv6 או שם.
+function ConvertFrom-Tracert {
+    param([string[]]$Lines)
+
+    $hops = @()
+    foreach ($line in @($Lines)) {
+        $t = [string]$line
+        if ($t -match '^\s*(\d{1,2})\s+(.*)$') {
+            $ttl = [int]$Matches[1]
+            $rest = $Matches[2]
+            $ms = $null
+            if ($rest -match '<\s*1\s*ms') { $ms = 1 }
+            elseif ($rest -match '(\d+)\s*ms') { $ms = [int]$Matches[1] }
+            $ip = ''
+            if ($rest -match '(\d{1,3}(\.\d{1,3}){3})') { $ip = $Matches[1] }
+            if (-not $ip -and $rest -match '(([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4})') { $ip = $Matches[1] }
+            if (-not $ip -and $rest -match '([a-zA-Z0-9\.\-]+\.[a-zA-Z]{2,})') { $ip = $Matches[1] }
+            if (-not $ip) { $ip = '*' }
+            $hops += [ordered]@{ ttl = $ttl; ip = $ip; ms = $ms }
+        }
+    }
+    return $hops
+}
+
 function Get-RouteJson {
     param([string]$Target = '1.1.1.1', [int]$MaxHops = 12)
     $hops = @()
     try {
         $raw = & tracert.exe -d -h $MaxHops -w 400 $Target 2>$null
-        foreach ($line in @($raw)) {
-            $t = [string]$line
-            if ($t -match '^\s*(\d{1,2})\s+(.*)$') {
-                $ttl = [int]$Matches[1]
-                $rest = $Matches[2]
-                $ms = $null
-                if ($rest -match '(\d+)\s*ms') { $ms = [int]$Matches[1] }
-                $ip = ''
-                if ($rest -match '(\d{1,3}(\.\d{1,3}){3})') { $ip = $Matches[1] }
-                if (-not $ip -and $rest -match '([a-zA-Z0-9\.\-]+\.[a-zA-Z]{2,})') { $ip = $Matches[1] }
-                if (-not $ip) { $ip = '*' }
-                $hops += [ordered]@{ ttl = $ttl; ip = $ip; ms = $ms }
-            }
-        }
+        $hops = ConvertFrom-Tracert -Lines @($raw)
     } catch { }
     return (ConvertTo-Json -InputObject @($hops) -Depth 3 -Compress)
 }
