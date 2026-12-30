@@ -45,7 +45,7 @@ namespace Win11Toolbox
             }
 
             string script, html;
-            try { script = LoadText(ScriptResource); html = LoadText(HtmlResource); }
+            try { script = LoadLocalOrEmbedded("Win11Toolbox.ps1", ScriptResource); html = LoadLocalOrEmbedded(Path.Combine("ui", "index.html"), HtmlResource); }
             catch (Exception ex) { Fatal("הקובץ הפנימי של הכלי חסר או פגום.", ex); return; }
 
             string outDir = Path.Combine(dataDir, "Reports");
@@ -75,8 +75,66 @@ namespace Win11Toolbox
             }
         }
 
+        private static string LoadLocalOrEmbedded(string relativePath, string resourceName)
+        {
+            try
+            {
+                string p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, relativePath);
+                if (File.Exists(p))
+                {
+                    string text = File.ReadAllText(p, new UTF8Encoding(false));
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        Log("using local file: " + p);
+                        return text;
+                    }
+                }
+            }
+            catch (Exception ex) { Log("local file failed (" + relativePath + "): " + ex.Message); }
+            return LoadText(resourceName);
+        }
+
+        private static void HookLibDir(string dir)
+        {
+            try { SetDllDirectory(dir); } catch { }
+            AppDomain.CurrentDomain.AssemblyResolve += delegate (object sender, ResolveEventArgs e)
+            {
+                try
+                {
+                    string simple = new AssemblyName(e.Name).Name + ".dll";
+                    string p = Path.Combine(dir, simple);
+                    if (File.Exists(p)) { return Assembly.LoadFrom(p); }
+                }
+                catch { }
+                return null;
+            };
+        }
+
         private static string EnsureWebViewLibs()
         {
+            string sideLib = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib");
+            if (Directory.Exists(sideLib) && File.Exists(Path.Combine(sideLib, "Microsoft.Web.WebView2.Core.dll")))
+            {
+                Log("using side-by-side lib: " + sideLib);
+                string sideLoader = Path.Combine(sideLib, "WebView2Loader.dll");
+                if (!File.Exists(sideLoader))
+                {
+                    try
+                    {
+                        string want = "WebView2Loader.x64.dll";
+                        if (!Environment.Is64BitProcess) { want = "WebView2Loader.x86.dll"; }
+                        else if (Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") == "ARM64") { want = "WebView2Loader.arm64.dll"; }
+                        using (Stream s2 = Assembly.GetExecutingAssembly().GetManifestResourceStream("lib." + want))
+                        {
+                            if (s2 != null) { using (FileStream fs2 = File.Create(sideLoader)) { s2.CopyTo(fs2); } }
+                        }
+                    }
+                    catch (Exception ex) { Log("side loader extract failed: " + ex.Message); }
+                }
+                HookLibDir(sideLib);
+                return sideLib;
+            }
+
             string dir = Path.Combine(dataDir, "lib");
             Directory.CreateDirectory(dir);
             Assembly asm = Assembly.GetExecutingAssembly();
@@ -104,18 +162,7 @@ namespace Win11Toolbox
                     using (FileStream fs = File.Create(loaderPath)) { s.CopyTo(fs); }
                 }
             }
-            try { SetDllDirectory(dir); } catch { }
-            AppDomain.CurrentDomain.AssemblyResolve += delegate (object sender, ResolveEventArgs e)
-            {
-                try
-                {
-                    string simple = new AssemblyName(e.Name).Name + ".dll";
-                    string p = Path.Combine(dir, simple);
-                    if (File.Exists(p)) { return Assembly.LoadFrom(p); }
-                }
-                catch { }
-                return null;
-            };
+            HookLibDir(dir);
             return dir;
         }
 
@@ -144,7 +191,10 @@ namespace Win11Toolbox
 
         private static void RunLegacy(string script)
         {
-            Log("starting legacy winforms ui");
+            // אם עברנו לכאן אחרי כשל של ה-WebView2, חייבים לנקות את מצב הספרייה,
+            // אחרת הסקריפט לא יפתח חלון בכלל ולא יוצג שום ממשק.
+            Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", null);
+            Log("starting legacy winforms ui (mode cleared)");
             using (Runspace rs = RunspaceFactory.CreateRunspace())
             {
                 rs.Open();
@@ -159,6 +209,11 @@ namespace Win11Toolbox
 
         private static void RunWeb(string script, string html)
         {
+            // מצב ספרייה: הסקריפט מגדיר פונקציות בלבד ואינו פותח חלון WinForms.
+            // בלי זה נפתחים שני חלונות (הישן והחדש) והעובד נחסם בתוך ShowDialog.
+            Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", "lib");
+            Log("mode=lib (script will only define functions)");
+
             mainForm = new Form();
             mainForm.Text = AppTitle + "  |  קריאה בלבד";
             mainForm.Width = 1280;
@@ -200,6 +255,7 @@ namespace Win11Toolbox
                     CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, profile);
                     await web.EnsureCoreWebView2Async(env);
 
+                    try { Log("webview2 runtime " + web.CoreWebView2.Environment.BrowserVersionString); } catch { }
                     web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                     web.CoreWebView2.Settings.IsStatusBarEnabled = false;
                     web.CoreWebView2.Settings.AreDevToolsEnabled = false;
@@ -342,7 +398,9 @@ namespace Win11Toolbox
             {
                 queue.Add(delegate (Runspace rs)
                 {
+                    Log("job start: " + (ps.Length > 80 ? ps.Substring(0, 80) : ps));
                     string result = RunOnce(rs, ps);
+                    Log("job done: " + (result == null ? 0 : result.Length) + " chars");
                     if (onResult != null && ui != null)
                     {
                         try { ui.BeginInvoke(new Action(delegate { try { onResult(result); } catch { } })); } catch { }
@@ -359,7 +417,9 @@ namespace Win11Toolbox
             {
                 rs = RunspaceFactory.CreateRunspace();
                 rs.Open();
+                Log("ps init: running script in mode=" + (Environment.GetEnvironmentVariable("WIN11TOOLBOX_MODE") ?? ""));
                 string init = RunOnce(rs, script);
+                Log("ps init done: " + (init == null ? 0 : init.Length) + " chars");
                 if (!string.IsNullOrEmpty(init)) { Log("init output: " + init); }
             }
             catch (Exception ex) { Log("ps init failed: " + ex); }
