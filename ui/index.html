@@ -259,6 +259,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
               <select id="selRate"><option value="1000">שנייה</option><option value="2000" selected>2 שניות</option><option value="5000">5 שניות</option></select></div>
             <div class="setting"><div class="lab"><b>תצוגה צפופה</b><span>שורות וטבלאות קטנות יותר</span></div><div class="sw" id="swCompact"><i></i></div></div>
             <div class="setting"><div class="lab"><b>הסתר מידע כללי</b><span>ממצאים שאינם דורשים טיפול</span></div><div class="sw on" id="swHideInfo"><i></i></div></div>
+            <div class="setting"><div class="lab"><b>הצג מחיצות מערכת</b><span>מחיצות ללא אות כונן (EFI, שחזור)</span></div><div class="sw" id="swSystem"><i></i></div></div>
           </div>
           <div class="card">
             <h3>אודות</h3>
@@ -276,7 +277,7 @@ select,input[type=range]{background:#0f1620;color:var(--ink);border:1px solid va
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lvlName = { red: "דחוף", amber: "לבדיקה", green: "תקין", info: "מידע" };
-const app = { model: null, ready: false, live: null, hist: { cpu: [], ram: [], disk: [], net: [], rx: [], tx: [] }, settings: { live: true, rate: 2000, compact: false, hideInfo: true }, timer: null, bridge: null };
+const app = { model: null, ready: false, live: null, hist: { cpu: [], ram: [], disk: [], net: [], rx: [], tx: [] }, settings: { live: true, rate: 2000, compact: false, hideInfo: true, showSystem: false }, timer: null, bridge: null };
 
 /* ---------- bridge ---------- */
 function bridgeSend(msg) { if (app.bridge) { try { app.bridge.postMessage(msg); } catch (e) {} } }
@@ -326,6 +327,7 @@ function initUI() {
   bindSwitch("swLive", "live", (v) => { $("btnLive").textContent = v ? "עצור עדכון" : "המשך עדכון"; v ? startLive() : stopLive(); });
   bindSwitch("swCompact", "compact", (v) => document.body.classList.toggle("compact", v));
   bindSwitch("swHideInfo", "hideInfo", () => renderFindings());
+  bindSwitch("swSystem", "showSystem", () => renderStorage());
   if (app.settings.live) startLive(); else stopLive();
 }
 function bindSwitch(id, key, cb) {
@@ -472,10 +474,18 @@ function renderAreas() {
   $("ovAreas").innerHTML = areas.length ? areas.map(a => '<span class="chip ' + chipClass(a.level) + '">' + esc(a.name) + ": " + esc(a.label) + "</span>").join("")
     : (loading() ? '<div class="empty">טוען...</div>' : '<div class="empty">אין נתונים</div>');
 }
+function isLettered(v) {
+  if (v.hasLetter !== undefined && v.hasLetter !== null) { return !!v.hasLetter; }
+  return /^[A-Za-z]:$/.test(String(v.letter || ""));
+}
 function renderStorage() {
   const s = (app.model || {}).storage || {};
+  const all = s.volumes || [];
+  const shown = all.filter(v => app.settings.showSystem || isLettered(v));
+  const hidden = all.length - shown.length;
   $("stVolumes").innerHTML = tbl(["כונן", "תווית", "מערכת קבצים", "נפח", "פנוי", "בשימוש"],
-    (s.volumes || []).map(v => [ltr(v.letter), esc(v.label), esc(v.fs), ltr(bytes(v.size)), ltr(bytes(v.free)), bar(v.usedPct) + '<span class="sub" style="color:#8b9bb4;font-size:11.5px">' + num(v.usedPct, 1) + "%</span>"]));
+    shown.map(v => [ltr(v.letter), esc(v.label), esc(v.fs), ltr(bytes(v.size)), ltr(bytes(v.free)), bar(v.usedPct) + '<span class="sub" style="color:#8b9bb4;font-size:11.5px">' + num(v.usedPct, 1) + "%</span>"]))
+    + (hidden > 0 ? '<div class="empty">' + num(hidden) + " מחיצות מערכת ללא אות כונן מוסתרות. אפשר להציג אותן בהגדרות.</div>" : "");
   $("stDisks").innerHTML = tbl(["דיסק", "סוג", "ממשק", "נפח", "בריאות", "שחיקה", "טמפרטורה", "שעות"],
     (s.disks || []).map(d => [esc(d.name), esc(d.media), esc(d.bus), ltr(bytes(d.size)),
       d.health === "תקין" || d.health === "Healthy" ? chip("green") : chip(d.health ? "amber" : "grey", d.health || "-"),
@@ -610,7 +620,7 @@ const MOCK = {
   ],
   system: { user: "CONTOSO\\yossi" },
   storage: {
-    volumes: [ { letter: "C:", label: "Windows", fs: "NTFS", size: 511000000000, free: 65000000000, usedPct: 87.2 }, { letter: "D:", label: "Data", fs: "NTFS", size: 1000200000000, free: 431000000000, usedPct: 56.9 }, { letter: "E:", label: "Backup", fs: "exFAT", size: 2000300000000, free: 24000000000, usedPct: 98.8 } ],
+    volumes: [ { letter: "-", hasLetter: false, label: "System", fs: "FAT32", size: 100000000, free: 31000000, usedPct: 69 }, { letter: "-", hasLetter: false, label: "Recovery", fs: "NTFS", size: 973000000, free: 61000000, usedPct: 93.7 }, { letter: "C:", hasLetter: true, label: "Windows", fs: "NTFS", size: 511000000000, free: 65000000000, usedPct: 87.2 }, { letter: "D:", label: "Data", fs: "NTFS", size: 1000200000000, free: 431000000000, usedPct: 56.9 }, { letter: "E:", label: "Backup", fs: "exFAT", size: 2000300000000, free: 24000000000, usedPct: 98.8 } ],
     disks: [ { name: "Samsung SSD 980 PRO 500GB", media: "SSD", bus: "NVMe", size: 500000000000, health: "תקין", wear: 8, temp: 41, hours: 12040 }, { name: "WDC WD20EZBX", media: "HDD", bus: "SATA", size: 2000000000000, health: "אזהרה", wear: null, temp: 38, hours: 18900 } ],
     note: "שחיקה וטמפרטורה זמינות בהרצה כמנהל."
   },
