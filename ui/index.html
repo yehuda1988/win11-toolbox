@@ -33,7 +33,7 @@ body{
 .brand span{color:var(--muted); font-size:12px}
 .search{flex:1 1 240px; min-width:160px; max-width:420px; position:relative}
 .search input{
-  width:100%; padding:8px 34px 8px 12px; border-radius:10px; border:1px solid var(--line);
+  width:100%; padding-block:8px; padding-inline:32px 12px; border-radius:10px; border:1px solid var(--line);
   background:#0f1620; color:var(--ink); font-size:13.5px; outline:none;
 }
 .search input:focus{border-color:var(--accent)}
@@ -519,12 +519,18 @@ function renderCooling() {
   if (!c.available) {
     $("coSensors").innerHTML = loading() ? skel(3) : "";
     if (loading()) { $("coNote").innerHTML = ""; return; }
-    $("coNote").innerHTML = '<p class="hint" style="margin-top:10px">No fan or temperature data. Enable: LibreHardwareMonitor from the official source, running as admin. The tool downloads and installs nothing.</p>';
+    $("coNote").innerHTML = '<p class="hint" style="margin-top:10px">Windows does not expose CPU temperature to a program without admin rights. ' +
+      'To see temperatures and fan speeds, run this tool as admin with LibreHardwareMonitor from the official source installed and running; ' +
+      'the tool reads its sensor list and installs nothing itself.</p>';
     return;
   }
   $("coNote").innerHTML = "";
   $("coSensors").innerHTML = (c.sensors || []).map(s =>
     '<div class="sensor"><div class="n">' + esc(s.name) + '</div><div class="v">' + ltr(num(s.value, 1) + (s.unit || "")) + "</div></div>").join("");
+}
+function hasWifiAdapter(n) {
+  // A desktop with no wireless card must not read as a disconnected laptop.
+  return (n.adapters || []).some(a => /wi-?fi|wlan|wireless|802\.11/i.test((a.name || "") + " " + (a.desc || "")));
 }
 function renderNetwork() {
   const n = (app.model || {}).network || {};
@@ -537,7 +543,8 @@ function renderNetwork() {
     ["Network", w.ssid], ["Band", w.band], ["Channel", w.channel], ["Signal", w.signal != null ? w.signal + "%" : ""],
     ["Download", w.rx ? w.rx + " Mbps" : ""], ["Upload", w.tx ? w.tx + " Mbps" : ""], ["Security", w.auth], ["Standard", w.radio]
   ].map(x => '<div><div class="k">' + x[0] + '</div><div class="v">' + ltr(x[1] == null || x[1] === "" ? "-" : x[1]) + "</div></div>").join("")
-    : (loading() ? '<div class="empty" style="grid-column:1/-1">Reading Wi-Fi data...</div>' : '<div class="empty">Not connected to Wi-Fi</div>');
+    : (loading() ? '<div class="empty" style="grid-column:1/-1">Reading Wi-Fi data...</div>'
+        : '<div class="empty" style="grid-column:1/-1">' + (hasWifiAdapter(n) ? 'Not connected to a Wi-Fi network' : 'No Wi-Fi adapter on this PC') + '</div>');
   if (n.traffic) $("nwTraffic").innerHTML = '<div class="k">Since boot</div><div class="v">Download ' + ltr(bytes(n.traffic.rx)) + " · Upload " + ltr(bytes(n.traffic.tx)) + "</div>";
   renderPath((app.live && app.live.path) || n.checks || []);
   if (n.route) renderRoute(n.route);
@@ -563,13 +570,15 @@ function renderApps() {
   const a = (app.model || {}).apps || {};
   $("apHint").textContent = "CPU, memory and disk" + (a.totals ? " · TCP connections: " + num(a.totals.tcp) + " (active " + num(a.totals.est) + ")" : "");
   $("apProcs").innerHTML = tbl(["Process", "PID", "CPU", "Memory", "Disk"],
-    (a.procs || []).map(p => [esc(p.name), ltr(p.pid), ltr(num(p.cpu, 1) + "%"), ltr(num(p.mem) + " MB"), ltr(num(p.disk, 2) + " MB/s")]));
+    (a.procs || []).map(p => [esc(p.name), ltr(p.pid), ltr(num(p.cpu, 1) + "%"),
+      ltr(p.mem == null || Number(p.mem) <= 0 ? "n/a" : num(p.mem) + " MB"),
+      ltr(p.disk == null ? "n/a" : num(p.disk, 2) + " MB/s")]));
   $("apConns").innerHTML = tbl(["Process", "PID", "Connections", "Active", "Remote addresses"],
     (a.conns || []).map(c => [esc(c.name), ltr(c.pid), ltr(c.total), ltr(c.est), '<span class="ltr" style="white-space:normal">' + esc(c.remote) + "</span>"]));
 }
 function renderAbout() {
   const m = app.model || {}, meta = m.meta || {};
-  $("about").innerHTML = [["Version", meta.version || "2.2"], ["Last scanned", meta.stamp || ""], ["Mode", "Read-only"],
+  $("about").innerHTML = [["Version", meta.version || "-"], ["Last scanned", meta.stamp || ""], ["Mode", "Read-only"],
     ["Report", "The HTML report button opens a full report in the browser"], ["Privacy", "Outbound checks only: default gateway ping, DNS lookup for www.microsoft.com, TCP 443 to 1.1.1.1, optional tracert. Files written: %LOCALAPPDATA%\\Win11Toolbox (launcher.log, WebView2 profile, Reports)"]]
     .map(r => '<div class="k">' + r[0] + '</div><div class="v">' + auto(r[1]) + "</div>").join("");
 }
