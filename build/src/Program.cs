@@ -75,8 +75,17 @@ namespace Win11Toolbox
             }
         }
 
+        private static bool DevMode()
+        {
+            string v = Environment.GetEnvironmentVariable("WIN11TOOLBOX_DEV");
+            return !string.IsNullOrEmpty(v) && v != "0";
+        }
+
         private static string LoadLocalOrEmbedded(string relativePath, string resourceName)
         {
+            // Files next to the exe are only honoured in explicit dev mode, so a stray
+            // Win11Toolbox.ps1 dropped beside the exe can never replace the embedded script.
+            if (!DevMode()) { return LoadText(resourceName); }
             try
             {
                 string p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, relativePath);
@@ -113,7 +122,8 @@ namespace Win11Toolbox
         private static string EnsureWebViewLibs()
         {
             string sideLib = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib");
-            if (Directory.Exists(sideLib) && File.Exists(Path.Combine(sideLib, "Microsoft.Web.WebView2.Core.dll")))
+            if (!DevMode()) { sideLib = string.Empty; }
+            if (!string.IsNullOrEmpty(sideLib) && Directory.Exists(sideLib) && File.Exists(Path.Combine(sideLib, "Microsoft.Web.WebView2.Core.dll")))
             {
                 Log("using side-by-side lib: " + sideLib);
                 string sideLoader = Path.Combine(sideLib, "WebView2Loader.dll");
@@ -195,7 +205,10 @@ namespace Win11Toolbox
             // אחרת הסקריפט לא יפתח חלון בכלל ולא יוצג שום ממשק.
             Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", null);
             Log("starting legacy winforms ui (mode cleared)");
-            using (Runspace rs = RunspaceFactory.CreateRunspace())
+            InitialSessionState iss = InitialSessionState.CreateDefault2();
+            iss.ThreadOptions = PSThreadOptions.ReuseThread;
+            iss.ApartmentState = ApartmentState.STA;
+            using (Runspace rs = RunspaceFactory.CreateRunspace(iss))
             {
                 rs.Open();
                 using (PowerShell ps = PowerShell.Create())
