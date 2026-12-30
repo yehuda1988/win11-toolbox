@@ -18,7 +18,7 @@ namespace Win11Toolbox
     {
         private const string ScriptResource = "Win11Toolbox.ps1";
         private const string HtmlResource = "ui.index.html";
-        private const string AppTitle = "ערכת כלים ל-Windows 11";
+        private const string AppTitle = "Windows 11 Toolbox";
         private static string dataDir = string.Empty;
         private static string logPath = string.Empty;
         private static Form mainForm;
@@ -46,12 +46,22 @@ namespace Win11Toolbox
 
             string script, html;
             try { script = LoadLocalOrEmbedded("Win11Toolbox.ps1", ScriptResource); html = LoadLocalOrEmbedded(Path.Combine("ui", "index.html"), HtmlResource); }
-            catch (Exception ex) { Fatal("הקובץ הפנימי של הכלי חסר או פגום.", ex); return; }
+            catch (Exception ex) { Fatal("The internal files of the tool are missing or damaged.", ex); return; }
 
             string outDir = Path.Combine(dataDir, "Reports");
             try { Directory.CreateDirectory(outDir); } catch { }
             Environment.SetEnvironmentVariable("WIN11TOOLBOX_OUTDIR", outDir);
+            Environment.SetEnvironmentVariable("WIN11TOOLBOX_VERSION", AppVersion());
             if (reportMode) { Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", "cli"); }
+
+            if (reportMode)
+            {
+                // Report mode writes the HTML and exits. Running the script with the cli flag set
+                // is what does that; the old path fell through to RunLegacy, which cleared the
+                // flag and opened the legacy window instead.
+                try { RunScript(script); return; }
+                catch (Exception ex) { Log("report mode failed: " + ex); Fatal("The report could not be written.", ex); return; }
+            }
 
             if (!reportMode)
             {
@@ -62,7 +72,7 @@ namespace Win11Toolbox
 
             try { RunLegacy(script); return; }
             catch (Exception ex) { Log("legacy ui failed: " + ex); }
-            Fatal("לא ניתן להפעיל את הממשק במחשב הזה.", null);
+            Fatal("The interface could not be started on this machine.", null);
         }
 
         private static string LoadText(string name)
@@ -183,8 +193,8 @@ namespace Win11Toolbox
         {
             string text = message;
             if (ex != null) { text += "\r\n\r\n" + ex.Message; }
-            text += "\r\n\r\nאפשר להריץ את הגרסה הישנה: Start.bat";
-            text += "\r\nלוג: " + logPath;
+            text += "\r\n\r\nYou can also run Start.bat to open the window without the launcher.";
+            text += "\r\nLog: " + logPath;
             Log("fatal: " + message + " " + (ex == null ? "" : ex.ToString()));
             try { MessageBox.Show(text, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
         }
@@ -201,10 +211,39 @@ namespace Win11Toolbox
 
         private static void RunLegacy(string script)
         {
-            // אם עברנו לכאן אחרי כשל של ה-WebView2, חייבים לנקות את מצב הספרייה,
-            // אחרת הסקריפט לא יפתח חלון בכלל ולא יוצג שום ממשק.
+            // Reached after a WebView2 failure: the library flag must be cleared, otherwise the
+            // script opens no window at all and the user is left with nothing.
             Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", null);
             Log("starting legacy winforms ui (mode cleared)");
+            RunScript(script);
+        }
+
+        private static string AppVersion()
+        {
+            // FileVersion carries the version.txt value. AssemblyVersion stays at 2.0.0.0 so the
+            // binding identity does not move on every release, so it cannot be the source here.
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                string fv = null;
+                try { fv = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location).FileVersion; } catch { }
+                if (string.IsNullOrEmpty(fv))
+                {
+                    object[] attrs = asm.GetCustomAttributes(typeof(AssemblyFileVersionAttribute), false);
+                    if (attrs != null && attrs.Length > 0) { fv = ((AssemblyFileVersionAttribute)attrs[0]).Version; }
+                }
+                if (!string.IsNullOrEmpty(fv))
+                {
+                    string[] parts = fv.Split('.');
+                    if (parts.Length >= 2) { return parts[0] + "." + parts[1]; }
+                }
+            }
+            catch { }
+            return string.Empty;
+        }
+
+        private static void RunScript(string script)
+        {
             InitialSessionState iss = InitialSessionState.CreateDefault2();
             iss.ThreadOptions = PSThreadOptions.ReuseThread;
             iss.ApartmentState = ApartmentState.STA;
@@ -222,13 +261,13 @@ namespace Win11Toolbox
 
         private static void RunWeb(string script, string html)
         {
-            // מצב ספרייה: הסקריפט מגדיר פונקציות בלבד ואינו פותח חלון WinForms.
-            // בלי זה נפתחים שני חלונות (הישן והחדש) והעובד נחסם בתוך ShowDialog.
+            // Library mode: the script only defines functions and opens no WinForms window.
+            // Without this flag two windows open (old and new) and the worker blocks inside ShowDialog.
             Environment.SetEnvironmentVariable("WIN11TOOLBOX_MODE", "lib");
             Log("mode=lib (script will only define functions)");
 
             mainForm = new Form();
-            mainForm.Text = AppTitle + "  |  קריאה בלבד";
+            mainForm.Text = AppTitle + "  |  read-only";
             mainForm.Width = 1280;
             mainForm.Height = 820;
             mainForm.MinimumSize = new Size(900, 600);
@@ -243,15 +282,15 @@ namespace Win11Toolbox
             web.DefaultBackgroundColor = Color.FromArgb(13, 17, 23);
             mainForm.Controls.Add(web);
 
-            // שכבת פתיחה מעל הדפדפן: החלון עולה מיד עם טקסט, והממשק נחשף כשהוא מצויר.
-            // הדפדפן נשאר גלוי מתחת (לא Visible=false) כדי שה-WebView2 יאתחל כרגיל.
+            // Splash layer above the browser: the window appears at once with text and the UI is
+            // revealed once it has painted. The browser stays visible underneath so WebView2 initialises.
             Label splash = new Label();
             splash.Dock = DockStyle.Fill;
             splash.BackColor = Color.FromArgb(13, 17, 23);
             splash.ForeColor = Color.FromArgb(160, 175, 195);
             splash.TextAlign = ContentAlignment.MiddleCenter;
             splash.Font = new Font("Segoe UI", 11f);
-            splash.Text = "טוען את הממשק...";
+            splash.Text = "Loading the interface...";
             mainForm.Controls.Add(splash);
             splash.BringToFront();
 
@@ -304,7 +343,7 @@ namespace Win11Toolbox
             if (!started) { throw new InvalidOperationException("webview2 unavailable"); }
         }
 
-        // כל שלב נשלח לממשק ברגע שהוא מוכן, כך שהכרטיסים מתמלאים בהדרגה
+        // Each stage is pushed to the UI as soon as it is ready, so the cards fill in progressively.
         private static void StartCollection(PsWorker worker, WebView2 web)
         {
             worker.Enqueue("Start-Collect", null);
@@ -333,26 +372,26 @@ namespace Win11Toolbox
             }
             else if (raw.IndexOf("\"refresh\"", StringComparison.Ordinal) >= 0)
             {
-                SendText(web, "busy", "text", "סורק מחדש...");
+                SendText(web, "busy", "text", "Scanning again...");
                 StartCollection(worker, web);
             }
             else if (raw.IndexOf("\"report\"", StringComparison.Ordinal) >= 0)
             {
-                SendText(web, "busy", "text", "בונה דוח...");
+                SendText(web, "busy", "text", "Building the report...");
                 worker.Enqueue("Save-Report", delegate (string path)
                 {
                     try
                     {
                         string p = (path ?? "").Trim().Trim('"');
-                        if (p.Length > 0 && File.Exists(p)) { Process.Start(p); SendText(web, "busy", "text", "הדוח נפתח בדפדפן"); }
-                        else { SendText(web, "error", "text", "יצירת הדוח נכשלה"); }
+                        if (p.Length > 0 && File.Exists(p)) { Process.Start(p); SendText(web, "busy", "text", "The report opened in your browser"); }
+                        else { SendText(web, "error", "text", "The report could not be written"); }
                     }
                     catch (Exception ex) { Log("open report: " + ex); }
                 });
             }
             else if (raw.IndexOf("\"route\"", StringComparison.Ordinal) >= 0)
             {
-                SendText(web, "busy", "text", "בודק מסלול...");
+                SendText(web, "busy", "text", "Checking the route...");
                 worker.Enqueue("Get-RouteJson", delegate (string json) { SendJson(web, "route", "route", json); });
             }
         }
