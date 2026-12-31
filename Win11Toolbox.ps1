@@ -28,7 +28,7 @@ $script:AppTitle     = 'Windows 11 Toolbox'
 # Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
 # report and the release tag cannot drift apart. The literal below is the fallback for a
 # source run through Start.bat, and CI keeps it equal to version.txt.
-$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.9' }
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.10' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -1294,6 +1294,127 @@ function Collect-Boot {
     return $b
 }
 
+# ============================================================
+#  Collect: crashes and errors from the event log, in plain language
+# ============================================================
+
+# The message text of a Windows event is localized, so it is not used. The pair below
+# (provider, event id) is the same on every language, and maps to one sentence a person
+# can act on.
+function Get-EventPlainText {
+    param([string]$Provider, [int]$Id)
+    $key = $Provider + '|' + [string]$Id
+    $map = @{
+        'Microsoft-Windows-Kernel-Power|41'              = 'Windows did not shut down cleanly: the PC lost power or froze'
+        'Microsoft-Windows-Kernel-Power|42'              = 'The PC went to sleep'
+        'Microsoft-Windows-WER-SystemErrorReporting|1001' = 'Windows crashed with a blue screen'
+        'BugCheck|1001'                                  = 'Windows crashed with a blue screen'
+        'EventLog|6008'                                  = 'The previous shutdown was unexpected'
+        'Microsoft-Windows-WHEA-Logger|17'               = 'A corrected hardware error was reported (CPU, memory or bus)'
+        'Microsoft-Windows-WHEA-Logger|18'               = 'A fatal hardware error was reported'
+        'Microsoft-Windows-WHEA-Logger|19'               = 'A corrected hardware error was reported'
+        'Microsoft-Windows-WHEA-Logger|47'               = 'A hardware error was reported and corrected'
+        'Disk|7'                                         = 'A disk reported a bad block'
+        'Disk|11'                                        = 'A disk reported a controller error'
+        'Disk|51'                                        = 'A disk reported an error during a paging operation'
+        'Disk|153'                                       = 'A disk request was retried'
+        'Ntfs|55'                                        = 'The file system detected possible corruption on a disk'
+        'volmgr|161'                                     = 'Windows could not create a crash dump'
+        'Microsoft-Windows-Display|4101'                 = 'The display driver stopped responding and recovered'
+        '.NET Runtime|1026'                              = 'A .NET application stopped with an unhandled error'
+        'Application Error|1000'                         = 'An application crashed'
+        'Application Hang|1002'                          = 'An application stopped responding'
+        'Service Control Manager|7000'                   = 'A Windows service failed to start'
+        'Service Control Manager|7009'                   = 'A Windows service timed out while starting'
+        'Service Control Manager|7022'                   = 'A Windows service hung while starting'
+        'Service Control Manager|7023'                   = 'A Windows service stopped with an error'
+        'Service Control Manager|7031'                   = 'A Windows service stopped unexpectedly'
+        'Service Control Manager|7034'                   = 'A Windows service stopped unexpectedly'
+    }
+    if ($map.ContainsKey($key)) { return $map[$key] }
+    if ($Provider -eq 'Microsoft-Windows-Kernel-Power' -and $Id -eq 42) { return 'The PC went to sleep' }
+    return ('{0} reported an error (event {1})' -f $Provider, [string]$Id)
+}
+
+function Collect-Events {
+    $e = @{}
+    $e.WindowDays = 7
+    $e.Total = 0
+    $e.Items = @()
+    $e.Note = ''
+    $readable = 0
+    $since = (Get-Date).AddDays(-7)
+    $found = @()
+
+    foreach ($log in @('System', 'Application')) {
+        $ev = $null
+        try {
+            $ev = Get-WinEvent -FilterHashtable @{ LogName = $log; Level = 1, 2; StartTime = $since } -MaxEvents 300 -ErrorAction Stop
+            $readable = $readable + 1
+        } catch {
+            $ev = $null
+            if ($_.Exception.Message -notmatch 'No events were found') { Write-Log ('event log ' + $log + ': ' + $_.Exception.Message) }
+            else { $readable = $readable + 1 }
+        }
+        if ($ev) {
+            foreach ($x in @($ev)) {
+                $found += [pscustomobject]@{
+                    Time     = $x.TimeCreated
+                    Provider = [string]$x.ProviderName
+                    Id       = [int]$x.Id
+                    Level    = [int]$x.Level
+                    Log      = $log
+                }
+            }
+        }
+    }
+
+    if ($readable -eq 0) {
+        # An empty log also raises an error, and that message is localized, so a readable but
+        # empty log must not be reported as a permissions problem.
+        $probe = $null
+        try { $probe = Get-EventLog -LogName System -Newest 1 -ErrorAction Stop } catch { $probe = $null }
+        if ($probe) { $readable = 1 }
+    }
+    if ($readable -eq 0) {
+        $e.Note = 'The System and Application logs could not be read on this PC. Running the tool as admin usually fixes that.'
+        return $e
+    }
+
+    $e.Total = $found.Count
+    $groups = @{}
+    foreach ($f in $found) {
+        $key = $f.Provider + '|' + [string]$f.Id
+        if (-not $groups.ContainsKey($key)) {
+            $groups[$key] = [pscustomobject]@{
+                Provider = $f.Provider
+                Id       = $f.Id
+                Level    = $f.Level
+                Count    = 0
+                Last     = $f.Time
+                Plain    = Get-EventPlainText $f.Provider $f.Id
+            }
+        }
+        $g = $groups[$key]
+        $g.Count = $g.Count + 1
+        if ($f.Time -gt $g.Last) { $g.Last = $f.Time }
+    }
+    $items = @($groups.Values | Sort-Object -Property Level, Count -Descending | Select-Object -First 12)
+    $e.Items = $items
+
+    if ($e.Total -gt 0) {
+        $worst = @($items | Where-Object { $_.Level -eq 1 })
+        if ($worst.Count -gt 0) {
+            Add-Finding 'red' 'Events' ($worst[0].Plain + ' in the last 7 days')
+        } elseif ($e.Total -ge 5) {
+            Add-Finding 'amber' 'Events' ([string]$e.Total + ' error events in the last 7 days, most often: ' + $items[0].Plain.ToLower())
+        } else {
+            Add-Finding 'info' 'Events' ([string]$e.Total + ' error events in the last 7 days')
+        }
+    }
+    return $e
+}
+
 function Collect-All {
     Clear-CimCache
     $script:Findings.Clear()
@@ -1302,6 +1423,7 @@ function Collect-All {
 
     $script:Data.System   = Collect-System
     $script:Data.Boot     = Collect-Boot
+    $script:Data.Events   = Collect-Events
     $script:Data.Storage  = Collect-Storage
     $script:Data.Hardware = Collect-Hardware
     $script:Data.Cooling  = Collect-Cooling
@@ -1309,7 +1431,7 @@ function Collect-All {
     $script:Data.Apps     = Collect-Apps
     $script:Data.Stamp    = Get-Date
 
-    $script:Collected = @{ System = $true; Boot = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
+    $script:Collected = @{ System = $true; Boot = $true; Events = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
 }
 
 # Staged collection: each stage is collected separately so the UI shows cards as they fill,
@@ -1336,6 +1458,7 @@ function Collect-Stage {
     switch ([string]$Name) {
         'system'   { $script:Data.System   = Collect-System;   $script:Collected.System   = $true }
         'boot'     { $script:Data.Boot     = Collect-Boot;     $script:Collected.Boot     = $true }
+        'events'   { $script:Data.Events   = Collect-Events;   $script:Collected.Events   = $true }
         'storage'  { $script:Data.Storage  = Collect-Storage;  $script:Collected.Storage  = $true }
         'hardware' { $script:Data.Hardware = Collect-Hardware; $script:Collected.Hardware = $true }
         'cooling'  { $script:Data.Cooling  = Collect-Cooling;  $script:Collected.Cooling  = $true }
@@ -1529,6 +1652,21 @@ function Build-ModelJson {
             lastBoot  = $d.Boot.LastBoot
             note      = $d.Boot.Note
             items     = $bootItems
+        }
+    }
+
+    if ($d.Events) {
+        $evItems = @()
+        foreach ($i in @($d.Events.Items)) {
+            $when = ''
+            try { $when = ([datetime]$i.Last).ToString('dd/MM/yyyy HH:mm') } catch { $when = '' }
+            $evItems += [ordered]@{ plain = $i.Plain; source = $i.Provider; level = $i.Level; count = $i.Count; last = $when }
+        }
+        $model.events = [ordered]@{
+            windowDays = [int]$d.Events.WindowDays
+            total      = [int]$d.Events.Total
+            note       = $d.Events.Note
+            items      = $evItems
         }
     }
 
