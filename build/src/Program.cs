@@ -347,7 +347,7 @@ namespace Win11Toolbox
         private static void StartCollection(PsWorker worker, WebView2 web)
         {
             worker.Enqueue("Start-Collect", null);
-            string[] stages = new string[] { "system", "boot", "storage", "hardware", "cooling", "network", "apps" };
+            string[] stages = new string[] { "system", "boot", "events", "storage", "hardware", "cooling", "network", "apps" };
             for (int i = 0; i < stages.Length; i++)
             {
                 string stage = stages[i];
