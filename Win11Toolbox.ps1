@@ -28,7 +28,7 @@ $script:AppTitle     = 'Windows 11 Toolbox'
 # Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
 # report and the release tag cannot drift apart. The literal below is the fallback for a
 # source run through Start.bat, and CI keeps it equal to version.txt.
-$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.7' }
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.8' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -1070,7 +1070,7 @@ function Collect-Network {
         Name   = 'Name resolution (DNS)'
         Target = 'www.microsoft.com'
         Ok     = $dnsOk
-        Detail = ('{0} ms' -f $dnsMs)
+        Detail = $(if ($dnsOk) { '{0} ms' -f $dnsMs } else { 'failed' })
     }
     if (-not $dnsOk) { Add-Finding 'red' 'Network' 'DNS resolution failed - no browsing even though there is a connection' }
 
@@ -1079,7 +1079,7 @@ function Collect-Network {
         Name   = 'Internet egress'
         Target = '1.1.1.1:443'
         Ok     = $tcp.Ok
-        Detail = ('{0} ms' -f $tcp.Ms)
+        Detail = $(if ($tcp.Ok) { '{0} ms' -f $tcp.Ms } else { 'failed' })
     }
     if (-not $tcp.Ok) { Add-Finding 'red' 'Network' 'No internet egress (TCP 443 to 1.1.1.1 failed)' }
 
@@ -1385,7 +1385,7 @@ function Build-ModelJson {
         $checks = @()
         foreach ($c in $net.Checks) {
             $ms = $null
-            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            if ([bool]$c.Ok -and [string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
             $checks += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
         }
         $wifi = $null
@@ -1436,7 +1436,7 @@ function Build-LiveJson {
         $path = @()
         foreach ($c in $net.Checks) {
             $ms = $null
-            if ([string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
+            if ([bool]$c.Ok -and [string]$c.Detail -match '(\d+)') { $ms = [int]$Matches[1] }
             $path += [ordered]@{ name = $c.Name; target = $c.Target; ok = [bool]$c.Ok; ms = $ms }
         }
         $live.path = $path

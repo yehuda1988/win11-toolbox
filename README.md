@@ -6,7 +6,7 @@ Double-click the exe. In a few seconds you get the state of the machine: hardwar
 
 ## Download
 
-Take `Win11Toolbox.exe` from [Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest) and double-click it. Everything is inside: the window, the collector and the report writer. Nothing to install, nothing written to your user profile.
+Take `Win11Toolbox.exe` from [Releases](https://github.com/yehuda1988/win11-toolbox/releases/latest) and double-click it. Everything is inside: the window, the collector and the report writer. Nothing to install. The launcher keeps a small log, its WebView2 profile and any reports you save under `%LOCALAPPDATA%\Win11Toolbox`; it adds nothing to Program Files and changes no registry setting.
 
 The binaries on the Releases page are built by GitHub Actions from this repository, and every release note carries the SHA256 of the exe it ships.
 
@@ -32,7 +32,7 @@ Prefer to run the source? Download the repository and run `Start.bat` (window) o
 
 ## Read-only by design
 
-The tool reads. It changes no setting, installs nothing, deletes nothing, and needs no administrator rights. Everything it collects goes into the report file you ask for. The only network traffic it makes is the route check, the speed test and the reachability checks you start yourself.
+The tool reads. It changes no setting, installs nothing, deletes nothing, and needs no administrator rights. Everything it collects goes into the report file you ask for. Every scan makes three short outbound checks on its own: a ping to the default gateway, a DNS lookup for www.microsoft.com, and a TCP connection to 1.1.1.1:443. The full route (tracert), the speed test and the reachability checklist only run when you start them.
 
 ## Requirements
 
