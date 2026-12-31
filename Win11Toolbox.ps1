@@ -28,7 +28,7 @@ $script:AppTitle     = 'Windows 11 Toolbox'
 # Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
 # report and the release tag cannot drift apart. The literal below is the fallback for a
 # source run through Start.bat, and CI keeps it equal to version.txt.
-$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.8' }
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.9' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -1099,6 +1099,7 @@ function Collect-Apps {
     $a.TotalTcp   = 0
     $a.Established = 0
     $a.Listening  = 0
+    $a.Ports      = @()
 
     $logical = 1
     $cs = Get-CimCached -ClassName 'Win32_ComputerSystem'
@@ -1172,9 +1173,125 @@ function Collect-Apps {
             }
         }
         $a.Net = @($netRows | Sort-Object -Property Total -Descending | Select-Object -First 15)
+
+        # Every port this PC accepts connections on, with the program that owns it.
+        $portRows = @()
+        foreach ($l in @($all | Where-Object { $_.State -eq 'Listen' })) {
+            $procId = 0
+            try { $procId = [int]$l.OwningProcess } catch { $procId = 0 }
+            $pname = 'PID ' + [string]$procId
+            if ($procs.ContainsKey($procId)) { $pname = [string]$procs[$procId].ProcessName }
+            $addr = [string]$l.LocalAddress
+            $exposure = 'All interfaces'
+            if ($addr -eq '127.0.0.1' -or $addr -eq '::1') { $exposure = 'This PC only' }
+            elseif ($addr -ne '0.0.0.0' -and $addr -ne '::') { $exposure = 'One address' }
+            $portRows += [pscustomobject]@{ Port = [int]$l.LocalPort; Proto = 'TCP'; Address = $addr; Exposure = $exposure; Name = $pname; Pid = $procId }
+        }
+        $udp = Try-Collect { Get-NetUDPEndpoint -ErrorAction Stop } 'Get-NetUDPEndpoint'
+        if ($udp) {
+            foreach ($u in @($udp)) {
+                $procId = 0
+                try { $procId = [int]$u.OwningProcess } catch { $procId = 0 }
+                $pname = 'PID ' + [string]$procId
+                if ($procs.ContainsKey($procId)) { $pname = [string]$procs[$procId].ProcessName }
+                $addr = [string]$u.LocalAddress
+                $exposure = 'All interfaces'
+                if ($addr -eq '127.0.0.1' -or $addr -eq '::1') { $exposure = 'This PC only' }
+                elseif ($addr -ne '0.0.0.0' -and $addr -ne '::') { $exposure = 'One address' }
+                $portRows += [pscustomobject]@{ Port = [int]$u.LocalPort; Proto = 'UDP'; Address = $addr; Exposure = $exposure; Name = $pname; Pid = $procId }
+            }
+        }
+        $a.Ports = @($portRows | Sort-Object -Property Port, Proto, Address, Pid -Unique)
     }
 
     return $a
+}
+
+# ============================================================
+#  Collect: startup (how long the last boot took, and what delayed it)
+# ============================================================
+
+# Windows records boot timings as event properties, not as text, and the text is localized.
+# This picks the largest plausible millisecond figure out of a property list, which is the
+# total for every one of these events, without depending on the display language.
+function Get-PlausibleMilliseconds {
+    param($Properties, [int]$Min, [int]$Max)
+    $best = $null
+    foreach ($p in @($Properties)) {
+        $n = 0.0
+        $v = $p.Value
+        if ($null -eq $v) { continue }
+        if ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [single]) { $n = [double]$v }
+        elseif (-not [double]::TryParse([string]$v, [ref]$n)) { continue }
+        if ($n -lt $Min -or $n -gt $Max) { continue }
+        if ($null -eq $best -or $n -gt $best) { $best = $n }
+    }
+    return $best
+}
+
+function Collect-Boot {
+    $b = @{}
+    $b.Available = $false
+    $b.TotalSec  = $null
+    $b.LastBoot  = $null
+    $b.Items     = @()
+    $b.Note      = ''
+
+    $os = Get-CimCached -ClassName 'Win32_OperatingSystem'
+    if ($os -and $os.LastBootUpTime) {
+        try { $b.LastBoot = ([datetime]$os.LastBootUpTime).ToString('dd/MM/yyyy HH:mm') } catch { }
+    }
+
+    $events = Try-Collect { Get-WinEvent -LogName 'Microsoft-Windows-Diagnostics-Performance/Operational' -MaxEvents 300 -ErrorAction Stop } 'Diagnostics-Performance'
+    if (-not $events) {
+        $b.Note = 'Windows keeps boot timings in the Diagnostics-Performance log, and that log needs administrator rights to read. Run the tool as admin to see the breakdown.'
+        return $b
+    }
+
+    $bootEvent = $null
+    foreach ($e in @($events)) {
+        if ([int]$e.Id -eq 100) { $bootEvent = $e; break }
+    }
+    if ($bootEvent) {
+        $ms = Get-PlausibleMilliseconds $bootEvent.Properties 1000 900000
+        if ($null -ne $ms) { $b.TotalSec = [math]::Round($ms / 1000, 1); $b.Available = $true }
+    }
+
+    $items = @()
+    foreach ($e in @($events)) {
+        $id = [int]$e.Id
+        if ($id -ne 101 -and $id -ne 102 -and $id -ne 103) { continue }
+        $name = ''
+        foreach ($p in $e.Properties) {
+            $v = [string]$p.Value
+            if ($v -and $v -notmatch '^[0-9.,\s]+$') { $name = $v; break }
+        }
+        $ms = Get-PlausibleMilliseconds $e.Properties 500 600000
+        if (-not $name -or $null -eq $ms) { continue }
+        $kind = 'Startup item'
+        if ($id -eq 101) { $kind = 'Application' }
+        elseif ($id -eq 102) { $kind = 'Driver' }
+        elseif ($id -eq 103) { $kind = 'Service' }
+        $items += [pscustomobject]@{ Kind = $kind; Name = $name; Seconds = [math]::Round($ms / 1000, 1) }
+    }
+    $b.Items = @($items | Sort-Object -Property Seconds -Descending | Select-Object -First 6)
+
+    if ($b.Available -and $null -ne $b.TotalSec) {
+        if ($b.TotalSec -ge 90) {
+            Add-Finding 'red' 'Boot' ('Windows took ' + [string]$b.TotalSec + ' s to start')
+        } elseif ($b.TotalSec -ge 45) {
+            Add-Finding 'amber' 'Boot' ('Windows took ' + [string]$b.TotalSec + ' s to start')
+        }
+        if ($b.Items.Count -gt 0) {
+            $top = $b.Items[0]
+            Add-Finding 'info' 'Boot' ('Slowest startup item: ' + [string]$top.Name + ' (' + [string]$top.Kind + ', ' + [string]$top.Seconds + ' s)')
+        }
+    } elseif ($b.Items.Count -gt 0) {
+        $b.Available = $true
+    } else {
+        $b.Note = 'Windows has not recorded a boot performance entry on this PC yet, so there is no breakdown to show. The last boot time above comes from Windows itself.'
+    }
+    return $b
 }
 
 function Collect-All {
@@ -1184,6 +1301,7 @@ function Collect-All {
     $script:Data = @{}
 
     $script:Data.System   = Collect-System
+    $script:Data.Boot     = Collect-Boot
     $script:Data.Storage  = Collect-Storage
     $script:Data.Hardware = Collect-Hardware
     $script:Data.Cooling  = Collect-Cooling
@@ -1191,7 +1309,7 @@ function Collect-All {
     $script:Data.Apps     = Collect-Apps
     $script:Data.Stamp    = Get-Date
 
-    $script:Collected = @{ System = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
+    $script:Collected = @{ System = $true; Boot = $true; Storage = $true; Hardware = $true; Cooling = $true; Network = $true; Apps = $true }
 }
 
 # Staged collection: each stage is collected separately so the UI shows cards as they fill,
@@ -1217,6 +1335,7 @@ function Collect-Stage {
     $t0 = Get-Date
     switch ([string]$Name) {
         'system'   { $script:Data.System   = Collect-System;   $script:Collected.System   = $true }
+        'boot'     { $script:Data.Boot     = Collect-Boot;     $script:Collected.Boot     = $true }
         'storage'  { $script:Data.Storage  = Collect-Storage;  $script:Collected.Storage  = $true }
         'hardware' { $script:Data.Hardware = Collect-Hardware; $script:Collected.Hardware = $true }
         'cooling'  { $script:Data.Cooling  = Collect-Cooling;  $script:Collected.Cooling  = $true }
@@ -1401,6 +1520,18 @@ function Build-ModelJson {
         }
     }
 
+    if ($d.Boot) {
+        $bootItems = @()
+        foreach ($i in @($d.Boot.Items)) { $bootItems += [ordered]@{ kind = $i.Kind; name = $i.Name; seconds = $i.Seconds } }
+        $model.boot = [ordered]@{
+            available = [bool]$d.Boot.Available
+            totalSec  = $d.Boot.TotalSec
+            lastBoot  = $d.Boot.LastBoot
+            note      = $d.Boot.Note
+            items     = $bootItems
+        }
+    }
+
     if ($app) {
         $procs = @()
         foreach ($p in $app.Cpu) {
@@ -1410,7 +1541,11 @@ function Build-ModelJson {
         foreach ($c in $app.Net) {
             $conns += [ordered]@{ name = $c.Name; pid = $c.Pid; total = $c.Total; est = $c.Established; remote = $c.Remote }
         }
-        $model.apps = [ordered]@{ procs = $procs; conns = $conns; totals = [ordered]@{ tcp = $app.TotalTcp; est = $app.Established; listen = $app.Listening } }
+        $ports = @()
+        foreach ($p in @($app.Ports)) {
+            $ports += [ordered]@{ port = $p.Port; proto = $p.Proto; address = $p.Address; exposure = $p.Exposure; name = $p.Name; pid = $p.Pid }
+        }
+        $model.apps = [ordered]@{ procs = $procs; conns = $conns; ports = $ports; totals = [ordered]@{ tcp = $app.TotalTcp; est = $app.Established; listen = $app.Listening } }
     }
 
     return ($model | ConvertTo-Json -Depth 8 -Compress)

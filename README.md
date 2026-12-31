@@ -24,10 +24,12 @@ Prefer to run the source? Download the repository and run `Start.bat` (window) o
 - **Graphics cards**: model, driver version and date, memory.
 - **Devices with an error code**: the problem devices Windows itself flags, with the code in plain words.
 - **Sensors**: temperatures and fan speeds when the machine exposes them.
+- **Startup**: how long the last boot took, when Windows started, and the applications, services and drivers that delayed it, from the Windows boot performance log. That log needs admin rights to read; without them the card says so instead of guessing.
 - **Network**: adapters, addresses, gateway, DNS servers, per-process connections and listening ports, live network traffic, and a Wi-Fi card with SSID, band, channel, signal, link speed, security and standard.
 - **Live path**: continuous route checks to a target you choose, so a flapping link shows up as it happens, plus a full `tracert` on demand.
 - **Display**: resolution, refresh rate, scaling.
 - **Processes**: top processes by CPU and memory.
+- **Listening ports**: every TCP and UDP port the PC accepts connections on, the program that owns it, and whether it is reachable from the network or only from this PC.
 - **Findings**: the plain-language summary of what looks wrong, including crashes and critical event-log entries from the window it states on the card.
 
 ## Read-only by design
