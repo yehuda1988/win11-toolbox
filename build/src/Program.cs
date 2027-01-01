@@ -389,6 +389,19 @@ namespace Win11Toolbox
                     catch (Exception ex) { Log("open report: " + ex); }
                 });
             }
+            else if (raw.IndexOf("\"speedtest\"", StringComparison.Ordinal) >= 0)
+            {
+                SendText(web, "busy", "text", "Running the speed test...");
+                worker.Enqueue("Invoke-SpeedTestJson", delegate (string json) { SendJson(web, "speed", "speed", json); });
+            }
+            else if (raw.IndexOf("\"reach\"", StringComparison.Ordinal) >= 0)
+            {
+                string hosts = "";
+                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(raw, "\"hosts\"\\s*:\\s*\"([a-z,]*)\"");
+                if (m.Success) { hosts = m.Groups[1].Value; }
+                SendText(web, "busy", "text", "Checking reachability...");
+                worker.Enqueue("Invoke-ReachJson -Hosts '" + hosts + "'", delegate (string json) { SendJson(web, "reach", "reach", json); });
+            }
             else if (raw.IndexOf("\"route\"", StringComparison.Ordinal) >= 0)
             {
                 SendText(web, "busy", "text", "Checking the route...");
