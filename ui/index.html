@@ -240,6 +240,13 @@ tbody tr:last-child td{border-bottom:0}
 .hop .b{height:5px;border-radius:6px;background:#1c2532;flex:0 0 90px;overflow:hidden}
 .hop .b i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,#67e8f9)}
 
+.speed .val{font-size:34px; font-weight:700; letter-spacing:-.02em; line-height:1.1; font-variant-numeric:tabular-nums}
+.speed .sub{color:var(--dim); font-size:12px; margin:2px 0 14px}
+.picks{display:flex; flex-wrap:wrap; gap:7px}
+.pick{border:1px solid var(--line); background:var(--card2); color:var(--muted); border-radius:999px; padding:5px 11px; font-size:12.2px; cursor:pointer; font-family:inherit; transition:border-color .14s, background .14s, color .14s}
+.pick:hover{border-color:var(--line2); color:var(--ink)}
+.pick.on{border-color:var(--accent); background:var(--accent-soft); color:#fff}
+
 /* ---------- settings ---------- */
 .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
 .setting:last-child{border-bottom:0; padding-bottom:2px}
@@ -418,6 +425,17 @@ body.compact .stat .val{font-size:24px}
           <div class="card fill"><h3>Network traffic</h3><p class="hint">Download and upload, KB/s</p><canvas id="nwChart"></canvas><div class="kv" id="nwTraffic" style="margin-top:8px"></div></div>
           <div class="card"><h3>Wi-Fi</h3><div class="wifi" id="nwWifi"></div></div>
           <div class="card wide"><h3>Full route (tracert)</h3><p class="hint">Click runs a check that takes a few seconds</p><button class="btn" id="btnRoute">Check route</button><div class="hops" id="nwRoute" style="margin-top:10px"></div></div>
+          <div class="card">
+            <h3>Speed test</h3><p class="hint">Download only, from Cloudflare, and only when you press the button</p>
+            <div class="speed"><div class="val" id="spVal">&mdash;</div><div class="sub" id="spSub">Press the button to measure the download rate</div></div>
+            <button class="btn primary" id="btnSpeed">Run speed test</button>
+          </div>
+          <div class="card">
+            <h3>Reachability</h3><p class="hint">Pick the services you care about, then check them</p>
+            <div class="picks" id="reachPicks"></div>
+            <button class="btn" id="btnReach" style="margin-top:12px">Check selected</button>
+            <div class="scroll" id="reachList" style="margin-top:12px"></div>
+          </div>
           <div class="card wide"><h3>Adapters</h3><div class="scroll" id="nwAdapters"></div></div>
           <div class="card wide"><h3>Addresses and DNS</h3><div class="scroll" id="nwIps"></div></div>
         </div>
@@ -490,6 +508,8 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       else if (m.type === "live") { applyLive(m.live); }
       else if (m.type === "route") { renderRoute(m.route || []); }
+      else if (m.type === "speed") { renderSpeed(m.speed); }
+      else if (m.type === "reach") { renderReach(m.reach); }
       else if (m.type === "busy") { $("stateTxt").textContent = m.text || "Working..."; }
       else if (m.type === "error") { $("stateTxt").textContent = m.text || "Error"; $("statePill").className = "pill bad"; }
     });
@@ -518,6 +538,16 @@ function initUI() {
   $("btnLive").addEventListener("click", toggleLive);
   $("btnRefresh").addEventListener("click", () => { $("stateTxt").textContent = "Scanning..."; bridgeSend({ type: "refresh" }); });
   $("btnReport").addEventListener("click", () => bridgeSend({ type: "report" }));
+  $("btnSpeed").addEventListener("click", runSpeed);
+  $("btnReach").addEventListener("click", runReach);
+  $("reachPicks").addEventListener("click", (e) => {
+    const b = e.target.closest(".pick"); if (!b) return;
+    const k = b.dataset.k;
+    if (reachOn.has(k)) reachOn.delete(k); else reachOn.add(k);
+    renderPicks();
+  });
+  renderPicks();
+  $("reachList").innerHTML = emptyState("Nothing checked yet", "Pick the services above, then press Check selected.");
   $("btnRoute").addEventListener("click", () => { $("nwRoute").innerHTML = '<div class="empty">Checking route...</div>'; bridgeSend({ type: "route" }); });
   $("selRate").addEventListener("change", (e) => { app.settings.rate = +e.target.value; restartLive(); });
   bindSwitch("swLive", "live", (v) => { $("btnLive").textContent = v ? "Stop live" : "Resume live"; v ? startLive() : stopLive(); });
@@ -741,6 +771,39 @@ function renderEvents() {
   $("evNote").textContent = e.note || "";
 }
 
+/* ---------- on-demand checks ---------- */
+const REACH = [["google", "Google"], ["youtube", "YouTube"], ["facebook", "Facebook"], ["instagram", "Instagram"],
+  ["whatsapp", "WhatsApp"], ["microsoft", "Microsoft"], ["apple", "Apple"], ["cloudflare", "Cloudflare"],
+  ["github", "GitHub"], ["netflix", "Netflix"], ["telegram", "Telegram"], ["tiktok", "TikTok"]];
+const reachOn = new Set(["google", "facebook", "microsoft"]);
+function renderPicks() {
+  $("reachPicks").innerHTML = REACH.map(r => '<button class="pick' + (reachOn.has(r[0]) ? " on" : "") + '" data-k="' + r[0] + '">' + esc(r[1]) + "</button>").join("");
+}
+function runSpeed() {
+  $("spVal").textContent = "...";
+  $("spSub").textContent = "Testing, this takes about ten seconds";
+  if (app.bridge) { bridgeSend({ type: "speedtest" }); return; }
+  setTimeout(() => renderSpeed({ ok: true, mbps: 412.6, mb: 480.2, seconds: 10 }), 900);
+}
+function renderSpeed(sp) {
+  sp = sp || {};
+  if (!sp.ok) { $("spVal").textContent = "n/a"; $("spSub").textContent = sp.error || "The test did not finish."; return; }
+  $("spVal").innerHTML = esc(num(sp.mbps, 1)) + '<span style="font-size:14px;font-weight:600;color:var(--muted)"> Mbps</span>';
+  $("spSub").textContent = num(sp.mb, 1) + " MB downloaded in " + num(sp.seconds, 1) + " s";
+}
+function runReach() {
+  const keys = REACH.map(r => r[0]).filter(k => reachOn.has(k));
+  if (!keys.length) { $("reachList").innerHTML = emptyState("Nothing selected", "Pick at least one service to check."); return; }
+  $("reachList").innerHTML = skel(3);
+  if (app.bridge) { bridgeSend({ type: "reach", hosts: keys.join(",") }); return; }
+  setTimeout(() => renderReach(keys.map((k, i) => ({ key: k, name: (REACH.filter(r => r[0] === k)[0] || [])[1] || k, host: "", ok: i !== 2, ms: i === 2 ? null : 18 + i * 14 }))), 900);
+}
+function renderReach(rows) {
+  rows = rows || [];
+  $("reachList").innerHTML = tbl(["Service", "Result", "Time"],
+    rows.map(r => [esc(r.name), r.ok ? chip("green", "Reachable") : chip("red", "No answer"), ltr(r.ms == null ? "-" : num(r.ms) + " ms")]));
+}
+
 function renderBoot() {
   const m = app.model || {}, b = m.boot || {}, meta = m.meta || {};
   const hasTotal = b.available && b.totalSec != null;
@@ -850,7 +913,7 @@ function applySearch(q) {
 <script>
 /* ---------- mock (standalone preview only) ---------- */
 const MOCK = {
-  meta: { machine: "WS-DEMO01", user: "CONTOSO\\yossi", os: "Windows 11 Pro 23H2", model: "Dell OptiPlex 7010", ram: "32 GB", uptime: "12 days 4 hours", storage: "OK", isAdmin: true, stamp: "30/12/2026 11:20", version: "2.10" },
+  meta: { machine: "WS-DEMO01", user: "CONTOSO\\yossi", os: "Windows 11 Pro 23H2", model: "Dell OptiPlex 7010", ram: "32 GB", uptime: "12 days 4 hours", storage: "OK", isAdmin: true, stamp: "30/12/2026 11:20", version: "2.11" },
   live: { cpu: 34, ram: 71, ramUsed: 23250000000, ramTotal: 32000000000, disk: 12, diskR: 3.4, diskW: 1.1, netRx: 248, netTx: 39, time: "11:20:04",
     path: [ { name: "Gateway", target: "10.0.4.1", ok: true, ms: 2 }, { name: "DNS", target: "10.0.4.10", ok: true, ms: 24 }, { name: "Internet", target: "1.1.1.1:443", ok: true, ms: 38 } ] },
   errors: ["SMART: administrator rights required"],
