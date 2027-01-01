@@ -27,6 +27,8 @@ Prefer to run the source? Download the repository and run `Start.bat` (window) o
 - **Startup**: how long the last boot took, when Windows started, and the applications, services and drivers that delayed it, from the Windows boot performance log. That log needs admin rights to read; without them the card says so instead of guessing.
 - **Network**: adapters, addresses, gateway, DNS servers, per-process connections and listening ports, live network traffic, and a Wi-Fi card with SSID, band, channel, signal, link speed, security and standard.
 - **Live path**: continuous route checks to a target you choose, so a flapping link shows up as it happens, plus a full `tracert` on demand.
+- **Speed test**: one button, download rate in Mbps, measured over ten seconds against Cloudflare. Nothing is sent to any account.
+- **Reachability**: a checklist of world services (Google, YouTube, Facebook, Instagram, WhatsApp, Microsoft, Apple, Cloudflare, GitHub, Netflix, Telegram, TikTok) where you pick which ones to test and get reachable or no answer with a time.
 - **Display**: resolution, refresh rate, scaling.
 - **Processes**: top processes by CPU and memory.
 - **Listening ports**: every TCP and UDP port the PC accepts connections on, the program that owns it, and whether it is reachable from the network or only from this PC.
@@ -34,7 +36,7 @@ Prefer to run the source? Download the repository and run `Start.bat` (window) o
 
 ## Read-only by design
 
-The tool reads. It changes no setting, installs nothing, deletes nothing, and needs no administrator rights. Everything it collects goes into the report file you ask for. Every scan makes three short outbound checks on its own: a ping to the default gateway, a DNS lookup for www.microsoft.com, and a TCP connection to 1.1.1.1:443. The full route (tracert), the speed test and the reachability checklist only run when you start them.
+The tool reads. It changes no setting, installs nothing, deletes nothing, and needs no administrator rights. Everything it collects goes into the report file you ask for. Every scan makes three short outbound checks on its own: a ping to the default gateway, a DNS lookup for www.microsoft.com, and a TCP connection to 1.1.1.1:443. The full route (tracert), the speed test and the reachability checklist only run when you start them. The speed test downloads up to 25 MB from Cloudflare's public speed endpoint (speed.cloudflare.com) and reports the download rate; the checklist opens a TCP connection to port 443 of the services you tick.
 
 ## Requirements
 

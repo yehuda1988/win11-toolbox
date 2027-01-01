@@ -28,7 +28,7 @@ $script:AppTitle     = 'Windows 11 Toolbox'
 # Version comes from the exe (version.txt -> csproj -> assembly) so the app, the exe, the
 # report and the release tag cannot drift apart. The literal below is the fallback for a
 # source run through Start.bat, and CI keeps it equal to version.txt.
-$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.10' }
+$script:Version      = if (-not [string]::IsNullOrWhiteSpace($env:WIN11TOOLBOX_VERSION)) { $env:WIN11TOOLBOX_VERSION } else { '2.11' }
 $script:ReadOnlyNote = 'Read-only: the tool changes no settings, deletes no files and installs nothing.'
 $script:Data         = @{}
 $script:Findings     = New-Object System.Collections.ArrayList
@@ -1415,6 +1415,83 @@ function Collect-Events {
     return $e
 }
 
+# ============================================================
+#  On demand: speed test and reachability checklist
+# ============================================================
+
+# Download only, from Cloudflare's public speed endpoint, and only when the user presses the
+# button. Nothing is installed and no account is used.
+function Invoke-SpeedTestJson {
+    $out = [ordered]@{ ok = $false; mbps = $null; seconds = $null; mb = $null; error = '' }
+    $url = 'https://speed.cloudflare.com/__down?bytes=25000000'
+    $total = 0
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.Timeout = 15000
+        $req.ReadWriteTimeout = 15000
+        $req.UserAgent = 'Win11Toolbox'
+        $resp = $req.GetResponse()
+        $stream = $resp.GetResponseStream()
+        $buf = New-Object byte[] 65536
+        while ($sw.Elapsed.TotalSeconds -lt 10) {
+            $n = $stream.Read($buf, 0, $buf.Length)
+            if ($n -le 0) { break }
+            $total = $total + $n
+        }
+        try { $stream.Close() } catch { }
+        try { $resp.Close() } catch { }
+        $sw.Stop()
+        if ($total -gt 262144 -and $sw.Elapsed.TotalSeconds -gt 0.3) {
+            $out.ok = $true
+            $out.seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+            $out.mb = [math]::Round($total / 1MB, 1)
+            $out.mbps = [math]::Round(($total * 8) / 1000000 / $sw.Elapsed.TotalSeconds, 1)
+        } else {
+            $out.error = 'The test finished before it could measure anything. Check the connection and try again.'
+        }
+    } catch {
+        $out.error = 'The speed test could not reach the test server.'
+        Write-Log ('speed test: ' + $_.Exception.Message)
+    }
+    return ($out | ConvertTo-Json -Compress)
+}
+
+# The checklist only ever checks these hosts: the window sends keys, never free text.
+$script:ReachHosts = [ordered]@{
+    google     = @{ Name = 'Google';    Host = 'www.google.com' }
+    youtube    = @{ Name = 'YouTube';   Host = 'www.youtube.com' }
+    facebook   = @{ Name = 'Facebook';  Host = 'www.facebook.com' }
+    instagram  = @{ Name = 'Instagram'; Host = 'www.instagram.com' }
+    whatsapp   = @{ Name = 'WhatsApp';  Host = 'web.whatsapp.com' }
+    microsoft  = @{ Name = 'Microsoft'; Host = 'www.microsoft.com' }
+    apple      = @{ Name = 'Apple';     Host = 'www.apple.com' }
+    cloudflare = @{ Name = 'Cloudflare'; Host = '1.1.1.1' }
+    github     = @{ Name = 'GitHub';    Host = 'github.com' }
+    netflix    = @{ Name = 'Netflix';   Host = 'www.netflix.com' }
+    telegram   = @{ Name = 'Telegram';  Host = 'web.telegram.org' }
+    tiktok     = @{ Name = 'TikTok';    Host = 'www.tiktok.com' }
+}
+
+function Invoke-ReachJson {
+    param([string]$Hosts = '')
+    $wanted = @()
+    foreach ($k in ($Hosts -split ',')) {
+        $key = $k.Trim().ToLowerInvariant()
+        if ($key.Length -gt 0 -and $script:ReachHosts.Contains($key)) { $wanted += $key }
+    }
+    if ($wanted.Count -eq 0) { $wanted = @('google', 'facebook', 'microsoft') }
+    $rows = @()
+    foreach ($key in $wanted) {
+        $svc = $script:ReachHosts[$key]
+        $r = Test-TcpPort -TargetHost $svc.Host -Port 443 -TimeoutMs 3000
+        $ms = $null
+        if ([bool]$r.Ok) { $ms = [int]$r.Ms }
+        $rows += [ordered]@{ key = $key; name = $svc.Name; host = $svc.Host; ok = [bool]$r.Ok; ms = $ms }
+    }
+    return (ConvertTo-Json -InputObject @($rows) -Depth 3 -Compress)
+}
+
 function Collect-All {
     Clear-CimCache
     $script:Findings.Clear()
@@ -1875,6 +1952,8 @@ function Build-ReportHtml {
     $coo = $d.Cooling
     $net = $d.Network
     $app = $d.Apps
+    $boot = $d.Boot
+    $ev = $d.Events
 
     $p = New-Object System.Collections.ArrayList
 
@@ -2323,10 +2402,43 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
         $null = $p.Add('</section>')
     }
 
+    # Startup
+    if ($boot) {
+        $null = $p.Add('<section>')
+        $null = $p.Add('<h2><span class="num">8</span> Startup</h2>')
+        $brows = @()
+        if ($boot.LastBoot) { $brows += , @('Last boot', (Esc ([string]$boot.LastBoot))) }
+        if ($null -ne $boot.TotalSec) { $brows += , @('Time to a usable desktop', (Esc (Ltr ([string]$boot.TotalSec + ' s')))) }
+        if ($brows.Count -gt 0) { $null = $p.Add((Html-Table -Headers @('Field', 'Value') -Rows $brows)) }
+        $irows = @()
+        foreach ($i in @($boot.Items)) {
+            $irows += , @((Esc ([string]$i.Kind)), (Esc ([string]$i.Name)), (Esc (Ltr ([string]$i.Seconds + ' s'))))
+        }
+        $null = $p.Add((Html-Table -Headers @('Type', 'Item', 'Delay') -Rows $irows -Note $boot.Note))
+        $null = $p.Add('</section>')
+    }
+
+    # Crashes and errors
+    if ($ev) {
+        $null = $p.Add('<section>')
+        $null = $p.Add('<h2><span class="num">9</span> Crashes and errors</h2>')
+        $null = $p.Add('<p class="sub">' + (Esc ('Critical and error events in the Windows System and Application logs, last ' + [string]$ev.WindowDays + ' days: ' + [string]$ev.Total + ' events.')) + '</p>')
+        $erows = @()
+        foreach ($i in @($ev.Items)) {
+            $when = ''
+            try { $when = ([datetime]$i.Last).ToString('dd/MM/yyyy HH:mm') } catch { }
+            $lvl = 'Error'
+            if ([int]$i.Level -eq 1) { $lvl = 'Critical' }
+            $erows += , @((Esc $when), (Esc ([string]$i.Plain)), (Esc ([string]$i.Provider)), (Esc $lvl), (Esc ([string]$i.Count)))
+        }
+        $null = $p.Add((Html-Table -Headers @('Last', 'What happened', 'Source', 'Level', 'Times') -Rows $erows -Note $ev.Note))
+        $null = $p.Add('</section>')
+    }
+
     # Apps
     if ($app) {
         $null = $p.Add('<section>')
-        $null = $p.Add('<h2><span class="num">8</span> Apps</h2>')
+        $null = $p.Add('<h2><span class="num">10</span> Apps</h2>')
         $null = $p.Add('<p class="sub">' + (Esc ('TCP connections now: ' + [string]$app.TotalTcp + ' (active ' + [string]$app.Established + ', listening ' + [string]$app.Listening + ')')) + '</p>')
         $rows = @()
         foreach ($r in $app.Cpu) {
@@ -2351,13 +2463,19 @@ footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top:
             $rows += , @((Esc $r.Name), (Esc ([string]$r.Pid)), (Esc ([string]$r.Total)), (Esc ([string]$r.Established)), (Esc $r.Remote))
         }
         $null = $p.Add((Html-Table -Headers @('Process', 'PID', 'Connections', 'Active', 'Remote addresses') -Rows $rows -Note 'Connection counts per process, not traffic volume. Per-process traffic volume needs a separate measurement tool.'))
+
+        $prows = @()
+        foreach ($r in @($app.Ports)) {
+            $prows += , @((Esc ([string]$r.Port)), (Esc ([string]$r.Proto)), (Esc ([string]$r.Exposure)), (Esc ([string]$r.Address)), (Esc ([string]$r.Name)), (Esc ([string]$r.Pid)))
+        }
+        $null = $p.Add((Html-Table -Headers @('Port', 'Protocol', 'Reachable from', 'Bound to', 'Program', 'PID') -Rows $prows -Note 'Every port this PC accepts connections on. "All interfaces" means another device on the network can reach it.'))
         $null = $p.Add('</section>')
     }
 
     # What was not collected
     $errs = @($script:Errors)
     $null = $p.Add('<section>')
-    $null = $p.Add('<h2><span class="num">9</span> What was not collected</h2>')
+    $null = $p.Add('<h2><span class="num">11</span> What was not collected</h2>')
     if ($errs.Count -eq 0) {
         $null = $p.Add('<p class="sub">All checks completed.</p>')
     } else {
